@@ -11,9 +11,9 @@
 
 #include "sizes.h"
 #include "cpu.h"
-#include "internals.h"
+// #include "internals.h"
 
-#if !defined(CONFIG_USER_ONLY)
+#if !defined(CONFIG_USER_ONLY) && defined (TARGET_LOONGARCH64)
 
 #define __4KB 0x1000
 #define PAGE_SIZE __4KB
@@ -25,7 +25,6 @@
 #define HIGHMEM_SIZE 0xf0000000ul
 
 static uint8_t zero4k[__4KB] __attribute__ ((aligned (__4KB)));
-extern char* ram;
 extern uint64_t ram_size;
 extern const char* const csrnames[];
 
@@ -68,12 +67,10 @@ static uint64_t xor_sum(const void* buf, uint64_t size) {
 static uint64_t simple_compress(const char* filename, const void* buf, uint64_t size) {
     FILE* f = fopen_nofail(filename, "wb");
     lsassert(size % __4KB == 0);
-    uint64_t present_cnt = 0;
     int64_t present = 0;
     for(uint64_t addr = 0; addr < size; addr += __4KB) {
         if (memcmp((char*)buf + addr, zero4k, __4KB)) {
             present = 1;
-            ++ present_cnt;
             lsassert(fwrite(&present, sizeof(present), 1, f) == 1);
             lsassert(fwrite((char*)buf + addr, __4KB, 1, f) == 1);
         } else {
@@ -761,24 +758,24 @@ void save_checkpoint_qemu_format(CPULoongArchState *env, char* name) {
 }
 
 #else
-void save_checkpoint(CPULoongArchState *env, char* name) {
+void save_checkpoint(void *env, char* name) {
     fprintf(stderr, "error :can not save checkpoint in user mode\n");
 }
 
-void restore_checkpoint(CPULoongArchState *env, char* name) {
+void restore_checkpoint(void *env, char* name) {
     lsassertm(false, "can not restore checkpoint in user mode\n");
 }
 
-void save_checkpoint_qemu_format(CPULoongArchState *env, char* name) {
+void save_checkpoint_qemu_format(void *env, char* name) {
     fprintf(stderr, "error :can not save checkpoint in user mode\n");
 }
 
-void restore_checkpoint_qemu_format(CPULoongArchState *env, char* mem_path, char* cpu_path) {
+void restore_checkpoint_qemu_format(void *env, char* mem_path, char* cpu_path) {
     lsassertm(false, "can not restore checkpoint in user mode\n");
 }
 #endif
 
 // export save_checkpoint to dynamic library
 void la_emu_save_checkpoint(void *env, char* name) {
-    save_checkpoint((CPULoongArchState*)env, name);
+    save_checkpoint(env, name);
 }
