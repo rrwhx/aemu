@@ -1061,25 +1061,22 @@ SerialState *simple_serial_restore(int base, qemu_irq irq, int baudbase, const c
 }
 
 void serial_check_io(SerialState *s) {
-    while (serial_can_receive(s)) {
+    while (s->infd >= 0 && serial_can_receive(s)) {
         uint8_t c;
-		int cnt = read(s->infd, &c, 1);
-        if (cnt == -1) {
-            if (errno == EAGAIN) {
-                // printf("read nothing\n");
-				return;
-            } else {
-                printf("unexpected error\n");
-                abort();
+        ssize_t cnt = read(s->infd, &c, 1);
+        if (cnt < 0) {
+            if (errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR) {
+                perror("serial input");
+                s->infd = -1;
             }
+            return;
         } else if (cnt == 0) {
-			abort();
-		} else if (cnt == 1) {
+            s->infd = -1;
+        } else {
             serial_receive1(s, &c, 1);
             fifo_timeout_int(s);
-            // printf("get char ok\n");
         }
-    };
+    }
 }
 
 // /* Memory mapped interface */

@@ -42,12 +42,12 @@ typedef struct TLBCache {
 #define TC_INDEX(va) ((va >> TARGET_PAGE_BITS) & TC_MASK)
 
 typedef struct INSCache {
+    int insn;
     bool (*trans_func)(void*, void*);
     int arg[4];
-    int insn;
 } INSCache;
 
-#define IC_BITS 14
+#define IC_BITS 20
 #define IC_NUM (1 << IC_BITS)
 #define IC_MASK (((target_long)1 << IC_BITS) - 1)
 #define IC_INDEX(va) ((va >> 2) & IC_MASK)
@@ -389,6 +389,32 @@ union fpr_t {
     VReg  vreg;
 };
 
+/* LBT Context */
+typedef struct {
+    bool cf;
+    bool pf;
+    bool af;
+    bool zf;
+    bool sf;
+    bool of;
+} eflags_t;
+
+static inline eflags_t int2eflags (uint32_t i) {
+    return (eflags_t) {
+        .cf = i & 0x1,
+        .pf = i & 0x2,
+        .af = i & 0x4,
+        .zf = i & 0x8,
+        .sf = i & 0x10,
+        .of = i & 0x20
+    };
+}
+
+static inline uint32_t eflags2int (eflags_t e)
+{
+    return e.cf | e.pf << 1 | e.af << 2 | e.zf << 3 | e.sf << 4 | e.of << 5;
+}
+
 struct LoongArchTLB {
     uint64_t tlb_misc;
     /* Fields corresponding to CSR_TLBELO0/1 */
@@ -400,6 +426,7 @@ typedef struct LoongArchTLB LoongArchTLB;
 typedef struct CPUArchState {
     uint64_t gpr[32];
     uint64_t pc;
+    eflags_t x86_flags;
 
     fpr_t fpr[32];
     float_status fp_status;
@@ -410,6 +437,8 @@ typedef struct CPUArchState {
 
     uint32_t cpucfg[21];
 
+    uint64_t scr[4];
+    uint8_t x86_top; // x87 top register
     uint64_t lladdr; /* LL virtual address compared against SC */
     uint64_t llval;
     // sc_q
@@ -418,6 +447,11 @@ typedef struct CPUArchState {
 
     uint64_t prev_pc;
     uint32_t insn;
+    #ifdef RECORD_BRNACH
+    /* for branch */
+    bool     taken;
+    uint64_t target;
+    #endif
 
     /* LoongArch CSRs */
     uint64_t CSR_CRMD;
@@ -482,10 +516,15 @@ typedef struct CPUArchState {
 #endif
 
     // struct CPUArchState* env;
+
+    uint64_t prev_pc_vpage;
+    uint64_t prev_pc_ppage_host_addr;
     TLBCache tc_load[TC_NUM];
     TLBCache tc_store[TC_NUM];
     TLBCache tc_fetch[TC_NUM];
     INSCache inscache[IC_NUM];
+    // invalid INSCache, used for next ic check
+    INSCache dummy_inscache;
     uint64_t icount;
     uint64_t ecount;
     uint64_t syscall_count;
@@ -509,6 +548,7 @@ typedef struct CPUArchState {
 #define COUNTER_INST_CROSS_PAGE_LOAD       12
 #define COUNTER_INST_CROSS_PAGE_STORE      13
 #define COUNTER_INST                       14
+#define COUNTER_INST_LBT                   15
 
 #define COUNTER_MAX 0x100
 
@@ -665,24 +705,11 @@ int probe_get_physical_address(CPULoongArchState *env, hwaddr *physical,
 bool interpreter(CPULoongArchState *env, uint32_t insn, INSCache* ic);
 
 #ifdef CONFIG_USER_ONLY
-static inline uint64_t ram_ldb(hwaddr addr) {return (int64_t)*(int8_t*)(addr);}
-static inline uint64_t ram_ldh(hwaddr addr) {return (int64_t)*(int16_t*)(addr);}
-static inline uint64_t ram_ldw(hwaddr addr) {return (int64_t)*(int32_t*)(addr);}
-static inline uint64_t ram_ldd(hwaddr addr) {return (int64_t)*(int64_t*)(addr);}
-static inline uint64_t ram_ldub(hwaddr addr) {return *(uint8_t*)(addr);}
-static inline uint64_t ram_lduh(hwaddr addr) {return *(uint16_t*)(addr);}
-static inline uint64_t ram_lduw(hwaddr addr) {return *(uint32_t*)(addr);}
-static inline uint64_t ram_ldud(hwaddr addr) {return *(uint64_t*)(addr);}
-// static inline Int128  ram_ld128(hwaddr addr) {return *(Int128*)(addr);}
-// static inline VReg    ram_ld256(hwaddr addr) {return *(VReg*)(addr);}
-static inline void ram_stb(hwaddr addr, uint64_t data) {*(uint8_t*)(addr) = data;}
-static inline void ram_sth(hwaddr addr, uint64_t data) {*(uint16_t*)(addr) = data;}
-static inline void ram_stw(hwaddr addr, uint64_t data) {*(uint32_t*)(addr) = data;}
-static inline void ram_std(hwaddr addr, uint64_t data) {*(uint64_t*)(addr) = data;}
-// static inline void ram_st128(hwaddr addr, Int128 data) {*(Int128*)(addr) = data;}
-// static inline void ram_st256(hwaddr addr, VReg data) {*(VReg*)(addr) = data;}
+#define ram (char*)0
 #else
 extern char* ram;
+#endif
+
 static inline uint64_t ram_ldb(hwaddr addr) {return (int64_t)*(int8_t*)(ram + addr);}
 static inline uint64_t ram_ldh(hwaddr addr) {return (int64_t)*(int16_t*)(ram + addr);}
 static inline uint64_t ram_ldw(hwaddr addr) {return (int64_t)*(int32_t*)(ram + addr);}
@@ -693,12 +720,37 @@ static inline uint64_t ram_lduw(hwaddr addr) {return *(uint32_t*)(ram + addr);}
 static inline uint64_t ram_ldud(hwaddr addr) {return *(uint64_t*)(ram + addr);}
 // static inline Int128  ram_ld128(hwaddr addr) {return *(Int128*)(ram + addr);}
 // static inline VReg    ram_ld256(hwaddr addr) {return *(VReg*)(ram + addr);}
+static inline void ram_ld128(hwaddr addr, uint64_t *data) {
+    uint64_t* ram_addr = (uint64_t*)(ram + addr);
+    data[0] = ram_addr[0];
+    data[1] = ram_addr[1];
+}
+static inline void ram_ld256(hwaddr addr, uint64_t *data) {
+    uint64_t* ram_addr = (uint64_t*)(ram + addr);
+    data[0] = ram_addr[0];
+    data[1] = ram_addr[1];
+    data[2] = ram_addr[2];
+    data[3] = ram_addr[3];
+}
 static inline void ram_stb(hwaddr addr, uint64_t data) {*(uint8_t*)(ram + addr) = data;}
 static inline void ram_sth(hwaddr addr, uint64_t data) {*(uint16_t*)(ram + addr) = data;}
 static inline void ram_stw(hwaddr addr, uint64_t data) {*(uint32_t*)(ram + addr) = data;}
 static inline void ram_std(hwaddr addr, uint64_t data) {*(uint64_t*)(ram + addr) = data;}
 // static inline void ram_st128(hwaddr addr, Int128 data) {*(Int128*)(ram + addr) = data;}
 // static inline void ram_st256(hwaddr addr, VReg data) {*(VReg*)(ram + addr) = data;}
+static inline void ram_st128(hwaddr addr, uint64_t *data) {
+    uint64_t* ram_addr = (uint64_t*)(ram + addr);
+    ram_addr[0] = data[0];
+    ram_addr[1] = data[1];
+}
+static inline void ram_st256(hwaddr addr, uint64_t *data) {
+    uint64_t* ram_addr = (uint64_t*)(ram + addr);
+    ram_addr[0] = data[0];
+    ram_addr[1] = data[1];
+    ram_addr[2] = data[2];
+    ram_addr[3] = data[3];
+}
+#ifndef CONFIG_USER_ONLY
 bool addr_in_ram(hwaddr pa);
 static inline bool ram_ldub_check(hwaddr addr, uint8_t *data) {if (!addr_in_ram(addr)){*data = 0xff; return false;} *data = *(uint8_t*)(ram + addr); return true;}
 #endif
@@ -736,6 +788,8 @@ static inline void cpu_clear_tc(CPULoongArchState *env) {
     memset(env->tc_load, -1, sizeof(env->tc_load));
     memset(env->tc_store, -1, sizeof(env->tc_store));
     memset(env->tc_fetch, -1, sizeof(env->tc_fetch));
+    env->prev_pc_vpage = -1;
+    env->prev_pc_ppage_host_addr = -1;
     // memset(env->inscache, 0, sizeof(env->inscache));
 }
 #if defined(__GNUC__) && !defined(__clang__)
@@ -832,17 +886,35 @@ static inline bool enable_hw_ptw(CPULoongArchState* env) {
 }
 
 #if defined(CONFIG_PLUGIN)
-extern la_emu_plugin_ops* plugin_ops;
+extern la_emu_plugin_ops plugin_ops;
+    #define PLUGIN_CALL(func, ...)           \
+        do {                                 \
+            if (plugin_ops.func) {            \
+                plugin_ops.func(__VA_ARGS__); \
+            }                                \
+        } while(0)
+#else
+    #define PLUGIN_CALL(func, ...) do {} while(0)
 #endif
 
 
 static inline void laemu_exit(int64_t status) {
-#if defined (CONFIG_PLUGIN)
-    if (plugin_ops && plugin_ops->emu_stop) {
-        plugin_ops->emu_stop();
-    }
-#endif
+    PLUGIN_CALL(emu_stop);
     exit(status);
+}
+
+void cpu_reset(CPUState* cs);
+#define cpu_do_interrupt loongarch_cpu_do_interrupt
+void loongarch_cpu_do_interrupt(CPUState *cs);
+
+const char *loongarch_exception_name(int32_t exception);
+
+void show_register(CPUArchState *env);
+void show_register_fpr(CPUArchState *env);
+void show_register_lsx(CPUArchState *env);
+
+static inline void cpu_set_sp(CPUArchState *env, target_ulong sp) {
+    env->gpr[3] = sp;
 }
 
 #endif /* LOONGARCH_CPU_H */

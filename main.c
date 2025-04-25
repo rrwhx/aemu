@@ -15,7 +15,6 @@
 
 #include "sizes.h"
 #include "cpu.h"
-#include "internals.h"
 
 #if defined(CONFIG_GDB)
 #include "gdbserver.h"
@@ -26,15 +25,22 @@
 #include "irq.h"
 #include "serial.h"
 #include "serial_plus.h"
+#include "simple_virtio_blk.h"
+#include "device_io.h"
+
+#if defined(TARGET_RISCV64)
+#include "riscv_plic.h"
+#endif
+
 #endif
 #if defined(CONFIG_PLUGIN)
 #include <dlfcn.h>
 #endif
 
 #if defined(CONFIG_PLUGIN)
-la_emu_plugin_ops* plugin_ops;
-char plugin_name[PATH_MAX];
-char plugin_arg[PATH_MAX];
+la_emu_plugin_ops plugin_ops;
+char plugin_name[PATH_MAX+1];
+char plugin_arg[PATH_MAX+1];
 #endif
 bool new_abi;
 bool determined;
@@ -42,22 +48,24 @@ bool hw_ptw;
 bool ptw_hw_setVD = true;
 bool serial_plus;
 #if !defined(CONFIG_USER_ONLY)
+#if defined(TARGET_RISCV64)
+PlicState *plic;
+qemu_irq_handler plic_irq_rqeuest;
+#endif
 SerialState *ss;
 timer_t serial_timerid;
 volatile sig_atomic_t serial_timer_int;
 #endif
-__thread CPULoongArchState *current_env;
+__thread CPUArchState *current_env;
 
 int gdbserver = 0;
 extern int check_signal;
-extern int64_t singlestep;
+int64_t singlestep = -1;
 
-extern void handle_debug_cli(CPULoongArchState *env);
-extern void show_register(CPULoongArchState *env);
-extern void show_register_fpr(CPULoongArchState *env);
+extern void handle_debug_cli(CPUArchState *env);
 extern void set_fetch_breakpoint(int idx, target_long pc);
-extern void restore_checkpoint(CPULoongArchState *env, char* image_dir);
-extern void restore_checkpoint_qemu_format(CPULoongArchState *env, char* mem_path, char* cpu_path);
+extern void restore_checkpoint(CPUArchState *env, char* image_dir);
+extern void restore_checkpoint_qemu_format(CPUArchState *env, char* mem_path, char* cpu_path);
 
 // # define ELF_CLASS  ELFCLASS64
 
@@ -130,35 +138,6 @@ static void setup_signal(void) {
 }
 #endif
 
-static const char * const excp_names[] = {
-    [EXCCODE_INT] = "Interrupt",
-    [EXCCODE_PIL] = "Page invalid exception for load",
-    [EXCCODE_PIS] = "Page invalid exception for store",
-    [EXCCODE_PIF] = "Page invalid exception for fetch",
-    [EXCCODE_PME] = "Page modified exception",
-    [EXCCODE_PNR] = "Page Not Readable exception",
-    [EXCCODE_PNX] = "Page Not Executable exception",
-    [EXCCODE_PPI] = "Page Privilege error",
-    [EXCCODE_ADEF] = "Address error for instruction fetch",
-    [EXCCODE_ADEM] = "Address error for Memory access",
-    [EXCCODE_SYS] = "Syscall",
-    [EXCCODE_BRK] = "Break",
-    [EXCCODE_INE] = "Instruction Non-Existent",
-    [EXCCODE_IPE] = "Instruction privilege error",
-    [EXCCODE_FPD] = "Floating Point Disabled",
-    [EXCCODE_FPE] = "Floating Point Exception",
-    [EXCCODE_DBP] = "Debug breakpoint",
-    [EXCCODE_BCE] = "Bound Check Exception",
-    [EXCCODE_SXD] = "128 bit vector instructions Disable exception",
-    [EXCCODE_ASXD] = "256 bit vector instructions Disable exception",
-};
-
-const char *loongarch_exception_name(int32_t exception)
-{
-    assert(excp_names[exception]);
-    return excp_names[exception];
-}
-
 #ifndef CONFIG_USER_ONLY
 char* ram;
 #endif
@@ -173,14 +152,39 @@ uint64_t initrd_start = 0xa0000000;
 uint64_t kernel_arg_a1 = 0x100000;
 char* kernel_cmdline;
 char real_kernel_cmdline[0x1000];
+char* hda_filename;
 #endif
 // for checkpoint restore
 char* ckpt_mem_filename;
 char* ckpt_cpu_filename;
 char* cpu_option;
 
+void parse_cpu_option(CPUArchState* env, char* cpu_option) {
+    // "la464,+aaa,-bbb,+lsx,-alsx";
+    char* dot = strchr(cpu_option, ',');
+    if (dot) {
+        if (strncmp(cpu_option, "la464", dot - cpu_option) == 0) {
+            // loongarch_la464_initfn(env);
+        } else if (strncmp(cpu_option, "la664", dot - cpu_option) == 0) {
+            // loongarch_la664_initfn(env);
+        }
+        qemu_log("CPU:%s\n", cpu_option);
+        dot ++;
+        char* nextdot;
+        do {
+            nextdot = strchr(dot, ',');
+            cpu_set_feature(env, dot + 1, *dot == '+');
+            dot = nextdot + 1;
+        } while (nextdot);
+        fprintf(stderr, "lxy: %s:%d %s \n", __FILE__,__LINE__,__func__);
+    } else {
+        qemu_log("CPU:%s\n", cpu_option);
+        fprintf(stderr, "lxy: %s:%d %s \n", __FILE__,__LINE__,__func__);
+    }
+}
+
 #if !defined (CONFIG_USER_ONLY) && !defined (CONFIG_DIFF)
-static char* readfile(const char* filename, uint64_t* length) {
+__attribute__((unused)) static char* readfile(const char* filename, uint64_t* length) {
     // int r;
     char * buffer;
     FILE * f = fopen (filename, "rb");
@@ -225,8 +229,9 @@ static target_ulong user_setup_stack() {
 #define elfhdr Elf64_Ehdr
 #define elf_shdr Elf64_Shdr
 #define elf_phdr Elf64_Phdr
-#if !defined (CONFIG_USER_ONLY) && !defined (CONFIG_DIFF)
-static char* alloc_ram(uint64_t ram_size) {
+#if !defined (CONFIG_USER_ONLY)
+#if defined(TARGET_LOONGARCH64)
+char* alloc_ram(uint64_t ram_size) {
     void* start = mmap(NULL, ram_size + SZ_2G, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
     lsassert(start != MAP_FAILED);
     void* part1 = mmap(start, SZ_256M, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0);
@@ -251,6 +256,29 @@ bool addr_range_in_ram(hwaddr begin, hwaddr end) {
         ||
         (begin >= SZ_2G + SZ_256M && end <= ram_size + SZ_2G);
 }
+#elif defined(TARGET_RISCV64)
+#define DTB_BLOB_ADDR SZ_1G
+char* alloc_ram(uint64_t ram_size) {
+    void* start = mmap(NULL, ram_size + SZ_2G, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    lsassert(start != MAP_FAILED);
+    void* part1 = mmap(start + SZ_1G, SZ_1G, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0);
+    lsassert(part1 != MAP_FAILED);
+    void* part2 = mmap(start + SZ_2G, ram_size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0);
+    lsassert(part2 != MAP_FAILED);
+    return start;
+}
+
+bool addr_in_ram(hwaddr pa) {
+    return
+        (pa >= SZ_1G && pa < ram_size + SZ_2G);
+}
+
+bool addr_range_in_ram(hwaddr begin, hwaddr end) {
+    return
+        (begin >= SZ_1G && end <= ram_size + SZ_2G);
+}
+
+#endif
 
 void ram_copy_bytes(hwaddr pa, void* src, size_t size) {
     lsassertm(addr_range_in_ram(pa, pa + size), "copy to ram addr:%lx, size:%lx failed\n", pa, size);
@@ -318,6 +346,7 @@ bool load_elf(const char* filename, uint64_t* entry_addr) {
                 qemu_log_mask(CPU_LOG_PAGE, "%lx, file_size:%lx mem_size:%lx, \n", ph->p_paddr, file_size, mem_size);
             }
             free((void*)data);
+            ret = 0;
         }
     }
 
@@ -508,225 +537,41 @@ fail:
 
 #endif
 
-void cpu_reset(CPUState* cs) {
-    CPULoongArchState *env = cpu_env(cs);
-    env->fcsr0_mask = FCSR0_M1 | FCSR0_M2 | FCSR0_M3;
-    env->fcsr0 = 0x0;
-
-    int n;
-    /* Set csr registers value after reset */
-    env->CSR_CRMD = FIELD_DP64(env->CSR_CRMD, CSR_CRMD, PLV, 0);
-    env->CSR_CRMD = FIELD_DP64(env->CSR_CRMD, CSR_CRMD, IE, 0);
-    env->CSR_CRMD = FIELD_DP64(env->CSR_CRMD, CSR_CRMD, DA, 1);
-    env->CSR_CRMD = FIELD_DP64(env->CSR_CRMD, CSR_CRMD, PG, 0);
-    env->CSR_CRMD = FIELD_DP64(env->CSR_CRMD, CSR_CRMD, DATF, 0);
-    env->CSR_CRMD = FIELD_DP64(env->CSR_CRMD, CSR_CRMD, DATM, 0);
-
-    env->CSR_EUEN = FIELD_DP64(env->CSR_EUEN, CSR_EUEN, FPE, 0);
-    env->CSR_EUEN = FIELD_DP64(env->CSR_EUEN, CSR_EUEN, SXE, 0);
-    env->CSR_EUEN = FIELD_DP64(env->CSR_EUEN, CSR_EUEN, ASXE, 0);
-    env->CSR_EUEN = FIELD_DP64(env->CSR_EUEN, CSR_EUEN, BTE, 0);
-
-    env->CSR_MISC = 0;
-
-    env->CSR_ECFG = FIELD_DP64(env->CSR_ECFG, CSR_ECFG, VS, 0);
-    env->CSR_ECFG = FIELD_DP64(env->CSR_ECFG, CSR_ECFG, LIE, 0);
-
-    env->CSR_ESTAT = env->CSR_ESTAT & (~MAKE_64BIT_MASK(0, 2));
-    env->CSR_RVACFG = FIELD_DP64(env->CSR_RVACFG, CSR_RVACFG, RBITS, 0);
-    env->CSR_CPUID = cs->cpu_index;
-    env->CSR_TCFG = FIELD_DP64(env->CSR_TCFG, CSR_TCFG, EN, 0);
-    env->CSR_LLBCTL = FIELD_DP64(env->CSR_LLBCTL, CSR_LLBCTL, KLO, 0);
-    env->CSR_TLBRERA = FIELD_DP64(env->CSR_TLBRERA, CSR_TLBRERA, ISTLBR, 0);
-    env->CSR_MERRCTL = FIELD_DP64(env->CSR_MERRCTL, CSR_MERRCTL, ISMERR, 0);
-    env->CSR_TID = cs->cpu_index;
-
-    for (n = 0; n < 4; n++) {
-        env->CSR_DMW[n] = FIELD_DP64(env->CSR_DMW[n], CSR_DMW, PLV0, 0);
-        env->CSR_DMW[n] = FIELD_DP64(env->CSR_DMW[n], CSR_DMW, PLV1, 0);
-        env->CSR_DMW[n] = FIELD_DP64(env->CSR_DMW[n], CSR_DMW, PLV2, 0);
-        env->CSR_DMW[n] = FIELD_DP64(env->CSR_DMW[n], CSR_DMW, PLV3, 0);
-    }
-
-#ifndef CONFIG_USER_ONLY
-    env->pc = 0x1c000000;
-    memset(env->tlb, 0, sizeof(env->tlb));
-    // if (kvm_enabled()) {
-    //     kvm_arch_reset_vcpu(env);
-    // }
-#endif
-
-#ifdef CONFIG_TCG
-    restore_fp_status(env);
-#endif
-    cs->exception_index = -1;
-}
-
-static void loongarch_cpu_do_interrupt(CPUState *cs)
-{
-    LoongArchCPU *cpu = LOONGARCH_CPU(cs);
-    CPULoongArchState *env = &cpu->env;
-    bool update_badinstr = 1;
-    int cause = -1;
-    bool tlbfill = FIELD_EX64(env->CSR_TLBRERA, CSR_TLBRERA, ISTLBR);
-    uint32_t vec_size = FIELD_EX64(env->CSR_ECFG, CSR_ECFG, VS);
-
-    if (cs->exception_index != EXCCODE_INT) {
-        qemu_log_mask(CPU_LOG_INT,
-                     "%s enter: pc " TARGET_FMT_lx " ERA " TARGET_FMT_lx
-                     " TLBRERA " TARGET_FMT_lx " exception: %d (%s)\n",
-                     __func__, env->pc, env->CSR_ERA, env->CSR_TLBRERA,
-                     cs->exception_index,
-                     loongarch_exception_name(cs->exception_index));
-    }
-
-    switch (cs->exception_index) {
-    case EXCCODE_DBP:
-        env->CSR_DBG = FIELD_DP64(env->CSR_DBG, CSR_DBG, DCL, 1);
-        env->CSR_DBG = FIELD_DP64(env->CSR_DBG, CSR_DBG, ECODE, 0xC);
-        goto set_DERA;
-    set_DERA:
-        env->CSR_DERA = env->pc;
-        env->CSR_DBG = FIELD_DP64(env->CSR_DBG, CSR_DBG, DST, 1);
-        set_pc(env, env->CSR_EENTRY + 0x480);
-        break;
-    case EXCCODE_INT:
-        if (FIELD_EX64(env->CSR_DBG, CSR_DBG, DST)) {
-            env->CSR_DBG = FIELD_DP64(env->CSR_DBG, CSR_DBG, DEI, 1);
-            goto set_DERA;
-        }
-        QEMU_FALLTHROUGH;
-    case EXCCODE_PIF:
-    case EXCCODE_ADEF:
-        cause = cs->exception_index;
-        update_badinstr = 0;
-        break;
-    case EXCCODE_SYS:
-    case EXCCODE_BRK:
-    case EXCCODE_INE:
-    case EXCCODE_IPE:
-    case EXCCODE_FPD:
-    case EXCCODE_FPE:
-    case EXCCODE_SXD:
-    case EXCCODE_ASXD:
-    case EXCCODE_BCE:
-    case EXCCODE_ADEM:
-    case EXCCODE_PIL:
-    case EXCCODE_PIS:
-    case EXCCODE_PME:
-    case EXCCODE_PNR:
-    case EXCCODE_PNX:
-    case EXCCODE_PPI:
-        cause = cs->exception_index;
-        break;
-    default:
-        qemu_log("Error: exception(%d) has not been supported\n",
-                 cs->exception_index);
-        abort();
-    }
-
-    if (update_badinstr) {
-        env->CSR_BADI = cpu_ldl_code(env, env->pc);
-    }
-
-    /* Save PLV and IE */
-    if (tlbfill) {
-        env->CSR_TLBRPRMD = FIELD_DP64(env->CSR_TLBRPRMD, CSR_TLBRPRMD, PPLV,
-                                       FIELD_EX64(env->CSR_CRMD,
-                                       CSR_CRMD, PLV));
-        env->CSR_TLBRPRMD = FIELD_DP64(env->CSR_TLBRPRMD, CSR_TLBRPRMD, PIE,
-                                       FIELD_EX64(env->CSR_CRMD, CSR_CRMD, IE));
-        /* set the DA mode */
-        env->CSR_CRMD = FIELD_DP64(env->CSR_CRMD, CSR_CRMD, DA, 1);
-        env->CSR_CRMD = FIELD_DP64(env->CSR_CRMD, CSR_CRMD, PG, 0);
-        env->CSR_TLBRERA = FIELD_DP64(env->CSR_TLBRERA, CSR_TLBRERA,
-                                      PC, (env->pc >> 2));
-    } else {
-        if (cause != EXCCODE_INT || (cause == EXCCODE_INT && FIELD_EX64(env->CSR_ECFG, CSR_ECFG, VS) == 0)) {
-            env->CSR_ESTAT = FIELD_DP64(env->CSR_ESTAT, CSR_ESTAT, ECODE,
-                                    EXCODE_MCODE(cause));
-            env->CSR_ESTAT = FIELD_DP64(env->CSR_ESTAT, CSR_ESTAT, ESUBCODE,
-                                    EXCODE_SUBCODE(cause));
-        }
-        env->CSR_PRMD = FIELD_DP64(env->CSR_PRMD, CSR_PRMD, PPLV,
-                                   FIELD_EX64(env->CSR_CRMD, CSR_CRMD, PLV));
-        env->CSR_PRMD = FIELD_DP64(env->CSR_PRMD, CSR_PRMD, PIE,
-                                   FIELD_EX64(env->CSR_CRMD, CSR_CRMD, IE));
-        env->CSR_ERA = env->pc;
-    }
-
-    env->CSR_CRMD = FIELD_DP64(env->CSR_CRMD, CSR_CRMD, PLV, 0);
-    env->CSR_CRMD = FIELD_DP64(env->CSR_CRMD, CSR_CRMD, IE, 0);
-
-    if (vec_size) {
-        vec_size = (1 << vec_size) * 4;
-    }
-
-    if  (cs->exception_index == EXCCODE_INT) {
-        env->irq_count ++;
-        /* Interrupt */
-        uint32_t vector = 0;
-        uint32_t pending = FIELD_EX64(env->CSR_ESTAT, CSR_ESTAT, IS);
-        pending &= FIELD_EX64(env->CSR_ECFG, CSR_ECFG, LIE);
-
-        /* Find the highest-priority interrupt. */
-        vector = 31 - clz32(pending);
-        set_pc(env, env->CSR_EENTRY + \
-               (EXCCODE_EXTERNAL_INT + vector) * vec_size);
-        qemu_log_mask(CPU_LOG_INT,
-                      "%s: PC " TARGET_FMT_lx " ERA " TARGET_FMT_lx
-                      " cause %d\n" "    A " TARGET_FMT_lx " D "
-                      TARGET_FMT_lx " vector = %d ExC " TARGET_FMT_lx "ExS"
-                      TARGET_FMT_lx "\n",
-                      __func__, env->pc, env->CSR_ERA,
-                      cause, env->CSR_BADV, env->CSR_DERA, vector,
-                      env->CSR_ECFG, env->CSR_ESTAT);
-    } else {
-        if (tlbfill) {
-            env->tlbr_count ++;
-            set_pc(env, env->CSR_TLBRENTRY);
-        } else {
-            env->ecounter[cs->exception_index] ++;
-            set_pc(env, env->CSR_EENTRY + EXCODE_MCODE(cause) * vec_size);
-        }
-        qemu_log_mask(CPU_LOG_INT,
-                      "%s: PC " TARGET_FMT_lx " ERA " TARGET_FMT_lx
-                      " cause %d%s\n, ESTAT " TARGET_FMT_lx
-                      " EXCFG " TARGET_FMT_lx " BADVA " TARGET_FMT_lx
-                      "BADI " TARGET_FMT_lx " SYS_NUM " TARGET_FMT_lu
-                      " cpu %d asid " TARGET_FMT_lx "\n", __func__, env->pc,
-                      tlbfill ? env->CSR_TLBRERA : env->CSR_ERA,
-                      cause, tlbfill ? "(refill)" : "", env->CSR_ESTAT,
-                      env->CSR_ECFG,
-                      tlbfill ? env->CSR_TLBRBADV : env->CSR_BADV,
-                      env->CSR_BADI, env->gpr[11], cs->cpu_index,
-                      env->CSR_ASID);
-    }
-    cs->exception_index = -1;
-}
-
-
-void loongarch_cpu_set_irq(void *opaque, int irq, int level)
-{
-    CPULoongArchState *env = opaque;
-
-    if (irq < 0 || irq >= N_IRQS) {
-        lsassert(0);
-        return;
-    }
-
-    env->CSR_ESTAT = deposit64(env->CSR_ESTAT, irq, 1, level != 0);
-}
-
-static uint32_t fetch(CPULoongArchState *env, INSCache** ic) {
+static uint32_t fetch(CPUArchState *env, INSCache** ic) {
 #if defined(CONFIG_USER_ONLY)
+#if defined(TARGET_LOONGARCH64)
         uint32_t insn = ram_lduw(env->pc);
+        // fast next ic path
+        if (*ic) {++ (*ic);if ((*ic)->insn == insn) {++ env->ic_hit_count; return insn;}}
         *ic = cpu_get_ic(env, insn);
         return insn;
 
+#elif defined(TARGET_RISCV64)
+        uint32_t insn = ram_lduh(env->pc);
+        if ((insn & 3) == 3) {
+            insn |= (ram_lduh(env->pc + 2) << 16);
+            env->cur_insn_len = 4;
+        } else {
+            env->cur_insn_len = 2;
+        }
+        *ic = cpu_get_ic(env, insn);
+        return insn;
 #else
+    #error "unknown arch"
+#endif
+#else
+#if defined(TARGET_LOONGARCH64)
     int insn;
     hwaddr ha;
+    if ((env->pc & TARGET_PAGE_MASK) == env->prev_pc_vpage) {
+        uint32_t disp = (env->pc & ~TARGET_PAGE_MASK);
+        ha = env->prev_pc_ppage_host_addr | disp;
+        // ++ env->page_pc_hit_count;
+        insn = *(uint32_t*)ha;
+        if (*ic) {++ (*ic);if ((*ic)->insn == insn) {++ env->ic_hit_count; return insn;}}
+        *ic = cpu_get_ic(env, insn);
+        return insn;
+    }
     int prot;
     uint64_t addr = env->pc;
     int tc_index = TC_INDEX(addr);
@@ -741,16 +586,44 @@ static uint32_t fetch(CPULoongArchState *env, INSCache** ic) {
         tc->va = page_addr;
         tc->pa = ha & TARGET_PAGE_MASK;
     }
+    {
+        env->prev_pc_vpage = env->pc & TARGET_PAGE_MASK;
+        env->prev_pc_ppage_host_addr = (ha & TARGET_PAGE_MASK) + (uintptr_t)ram;
+    }
     insn = ram_lduw(ha);
+    // fast next ic path
+    if (*ic) {++ (*ic);if ((*ic)->insn == insn) {++ env->ic_hit_count; return insn;}}
     *ic = cpu_get_ic(env, insn);
     return insn;
+#elif defined(TARGET_RISCV64)
+    uint64_t addr = env->pc;
+    hwaddr phys_addr = trans_pa(env, addr, MMU_INST_FETCH);
+    uint32_t insn = ram_lduh(phys_addr);
+    if ((insn & 3) == 3) {
+        uint64_t addr2 = addr + 2;
+        if (addr2 & (TARGET_PAGE_SIZE - 1)) {
+            phys_addr = phys_addr + 2;
+        } else {
+            phys_addr = trans_pa(env, addr2, MMU_INST_FETCH);
+        }
+        insn |= (ram_lduh(phys_addr) << 16);
+        env->cur_insn_len = 4;
+    } else {
+        env->cur_insn_len = 2;
+    }
+    *ic = cpu_get_ic(env, insn);
+    return insn;
+#else
+    #error "unknown arch"
+#endif
+
 #endif
 }
 
 int val;
 
-int exec_env(CPULoongArchState *env) {
-    INSCache* ic;
+int exec_env(CPUArchState *env) {
+    INSCache* ic = NULL;
     current_env = env;
     CPUState* cs = env_cpu(env);
     while (1) {
@@ -769,12 +642,16 @@ int exec_env(CPULoongArchState *env) {
 #endif
 
 #if !defined (CONFIG_USER_ONLY)
-#if !defined (CONFIG_DIFF)
+#if !defined (CONFIG_DIFF) || defined (CONFIG_COSIM)
                 loongarch_cpu_check_irq(env);
 #endif
                 if (unlikely(loongarch_cpu_has_irq(env))) {
+#if defined(TARGET_LOONGARCH64)
                     cs->exception_index = EXCCODE_INT;
                     loongarch_cpu_do_interrupt(cs);
+#else
+                    riscv_cpu_exec_interrupt(cs, 0);
+#endif
                 }
 #endif
 
@@ -800,19 +677,16 @@ int exec_env(CPULoongArchState *env) {
                     }
                 }
                 insn = fetch(env, &ic);
-#ifdef CONFIG_DIFF
+#if defined(CONFIG_DIFF) || defined(CONFIG_PLUGIN)
                 env->insn = insn;
                 env->prev_pc = env->pc;
 #endif
-#if defined(CONFIG_PLUGIN)
-            if (plugin_ops && plugin_ops->emu_insn_before) {
-                plugin_ops->emu_insn_before(env, env->pc, insn);
-            }
-#endif
+                PLUGIN_CALL(emu_insn_before, env, env->pc, insn);
                 int r = interpreter(env, insn, ic);
                 if(unlikely(!r)) {
                     qemu_log("ill instruction, pc:%lx insn:%08x\n", env->pc, insn);
                 }
+                PLUGIN_CALL(emu_insn_after, env, env->prev_pc, insn, env->pc);
 
                 // need update after fetch and exec so exception would not cause singlestep and icount change
 #if defined (CONFIG_DIFF) || defined (CONFIG_CLI)
@@ -823,7 +697,7 @@ int exec_env(CPULoongArchState *env) {
 
             }
         } else {
-            loongarch_cpu_do_interrupt(cs);
+            cpu_do_interrupt(cs);
             env->ecount ++;
         }
     }
@@ -836,23 +710,6 @@ G_NORETURN void cpu_loop_exit(CPUState *cpu)
     /* Undo any setting in generated code.  */
     // qemu_plugin_disable_mem_helpers(cpu);
     siglongjmp(cpu->jmp_env, 1);
-}
-
-void G_NORETURN do_raise_exception(CPULoongArchState *env,
-                                   uint32_t exception,
-                                   uintptr_t pc)
-{
-    CPUState *cs = env_cpu(env);
-    cpu_clear_tc(env);
-
-    qemu_log_mask(CPU_LOG_INT, "%s: %d (%s)\n",
-                  __func__,
-                  exception,
-                  loongarch_exception_name(exception));
-    cs->exception_index = exception;
-
-    cpu_loop_exit(cs);
-    // cpu_loop_exit_restore(cs, pc);
 }
 
 int qemu_loglevel;
@@ -918,6 +775,8 @@ const QEMULogItem qemu_log_items[] = {
       "log timer amd timer csr read/write" },
     { CPU_LOG_PTW, "ptw",
       "log Page Table Walker" },
+    { CPU_LOG_VIRTIO_BLK, "virtio_blk",
+      "log virtio block input/output"},
     { 0, NULL, NULL },
 };
 
@@ -936,7 +795,7 @@ void handle_logmask(const char* str) {
             }
         }
         if (item->mask == 0) {
-            fprintf(stderr, "unable to prase %s\n", start);
+            fprintf(stderr, "unable to parse %s\n", start);
             laemu_exit(EXIT_FAILURE);
         }
         if (*p) {
@@ -975,7 +834,7 @@ void handle_checkmask(const char* str) {
             }
         }
         if (item->mask == 0) {
-            fprintf(stderr, "unable to prase %s\n", start);
+            fprintf(stderr, "unable to parse %s\n", start);
             laemu_exit(EXIT_FAILURE);
         }
         if (*p) {
@@ -987,66 +846,46 @@ void handle_checkmask(const char* str) {
 }
 
 #if !defined(CONFIG_USER_ONLY)
-void do_io_st(hwaddr ha, uint64_t data, int size) {
-    switch (ha)
-    {
-    case UART_BASE ... UART_END:
-        if (serial_plus) {
-            serial_plus_ioport_write(ss, ha - UART_BASE, data, size);
-        } else {
-            serial_ioport_write(NULL, ha - UART_BASE, data, size);
-        }
-        break;
-    case 0x1fe002e0:
-            fprintf(stderr, "%c", (char)(data));
-            fflush(stdout);
-        break;
+VirtioBlkState *blk;
 
-    case 0x100d0014:
-        fprintf(stderr,"lxy: %s:%d %s poweroff@100d0014 data:%x\n",__FILE__, __LINE__, __FUNCTION__, (int)data);
-        if ((data & 0x3c00) == 0x3c00) {
+void poweroff_ioport_write(void* opaque, uint64_t addr, uint64_t val, unsigned size) {
+        fprintf(stderr,"lxy: %s:%d %s poweroff@100d0014 data:%x\n",__FILE__, __LINE__, __FUNCTION__, (int)val);
+        if ((val & 0x3c00) == 0x3c00) {
             dump_exec_info(current_env, stderr);
 #if defined(CONFIG_PERF)
             perf_report(current_env, stderr);
 #endif
             laemu_exit(0);
         }
-        break;
-    default:
-        fprintf(stderr, "do_io_st, pc:%lx, addr:%lx, data:%lx, size:%d\n", current_env->pc, ha, data, size);
-        // lsassert(0);
-    }
-}
-uint64_t do_io_ld(hwaddr ha, int size) {
-    uint64_t data = 'x';
-    switch (ha)
-    {
-    case UART_BASE ... UART_END:
-        if (serial_plus) {
-            data = serial_plus_ioport_read(ss, ha - UART_BASE, size);
-        } else {
-            data = serial_ioport_read(NULL, ha - UART_BASE, size);
-        }
-        break;
-    case 0x1fe00120:
-            data = 'a';
-        break;
-    case 0x100d0014:
-        data = 0;
-        break;
-    default:
-        fprintf(stderr, "do_io_ld, addr:%lx, size:%d\n", ha, size);
-        break;
-    }
-    return data;
 }
 
-void loongarch_cpu_check_irq(CPULoongArchState *env) {
+uint64_t poweroff_ioport_read(void *opaque, hwaddr addr, unsigned size) {
+    return 0;
+}
+
+void debugcon_ioport_write(void* opaque, uint64_t addr, uint64_t val, unsigned size) {
+    fprintf(stderr, "%c", (char)(val));
+    fflush(stdout);
+}
+
+uint64_t debugcon_ioport_read(void *opaque, hwaddr addr, unsigned size) {
+    return 'a';
+}
+
+void do_io_st(hwaddr ha, uint64_t data, int size) {
+    io_write(ha, data, size);
+}
+uint64_t do_io_ld(hwaddr ha, int size) {
+    return io_read(ha, size);
+}
+
+#if defined(TARGET_LOONGARCH64)
+inline void loongarch_cpu_check_irq(CPUArchState *env) {
     if (determined) {
         env->timer_counter -= (env->CSR_TCFG & CONSTANT_TIMER_ENABLE);
         if (env->timer_counter == 0) {
             env->timer_counter = INT64_MAX;
-            loongarch_cpu_set_irq(env, IRQ_TIMER, 1);
+            loongarch_cpu_set_irq(env_cpu(env), IRQ_TIMER, 1);
             if (FIELD_EX64(env->CSR_TCFG, CSR_TCFG, PERIODIC)) {
                 env->timer_counter = (env->CSR_TCFG & CONSTANT_TIMER_TICK_MASK) / TIME_SCALE;
             } else {
@@ -1056,7 +895,7 @@ void loongarch_cpu_check_irq(CPULoongArchState *env) {
     } else {
         if (unlikely(env->timer_int)) {
             env->timer_int = false;
-            loongarch_cpu_set_irq(env, IRQ_TIMER, 1);
+            loongarch_cpu_set_irq(env_cpu(env), IRQ_TIMER, 1);
             if (FIELD_EX64(env->CSR_TCFG, CSR_TCFG, PERIODIC)) {
                 cpu_settimer(env, env->CSR_TCFG & CONSTANT_TIMER_TICK_MASK);
             } else {
@@ -1071,9 +910,48 @@ void loongarch_cpu_check_irq(CPULoongArchState *env) {
     }
 }
 
-bool loongarch_cpu_has_irq(CPULoongArchState *env) {
+inline bool loongarch_cpu_has_irq(CPUArchState *env) {
     return FIELD_EX64(env->CSR_CRMD, CSR_CRMD, IE) && (FIELD_EX64(env->CSR_ESTAT, CSR_ESTAT, IS) & FIELD_EX64(env->CSR_ECFG, CSR_ECFG, LIE));
 }
+#elif defined (TARGET_RISCV64)
+inline void loongarch_cpu_check_irq(CPUArchState *env) {
+    if (determined) {
+        if (la_get_tval(env) >= env->clint_mtimecmp) {
+            loongarch_cpu_set_irq(env_cpu(env), IRQ_M_TIMER, 1);
+        }
+    } else {
+        if (unlikely(env->timer_int)) {
+            env->timer_int = false;
+            loongarch_cpu_set_irq(env_cpu(env), IRQ_M_TIMER, 1);
+        }
+    }
+
+    // always false when disable serial_plus
+    if (unlikely(serial_timer_int)) {
+        serial_timer_int = false;
+        serial_check_io(ss);
+        riscv_plic_check_io(plic);
+    }
+}
+
+inline bool loongarch_cpu_has_irq(CPUArchState *env) {
+    uint64_t gein, vsgein = 0, vstip = 0, irqf = 0;
+
+    if (env->virt_enabled) {
+        gein = get_field(env->hstatus, HSTATUS_VGEIN);
+        vsgein = (env->hgeip & (1ULL << gein)) ? MIP_VSEIP : 0;
+        irqf = env->hvien & env->hvip & env->vsie;
+    } else {
+        irqf = env->mvien & env->mvip & env->sie;
+    }
+
+    vstip = env->vstime_irq ? MIP_VSTIP : 0;
+
+    return env->mip | vsgein | vstip | irqf;
+    // return (env->mip | (env->mvien & env->mvip & env->sie)) ;
+}
+#endif
+
 #endif
 
 #ifndef CONFIG_DIFF
@@ -1085,6 +963,7 @@ struct option long_options[] = {
     {"kernel", required_argument, 0, 'k'},
     {"initrd", required_argument, 0, 0},
     {"append", required_argument, 0, 0},
+    {"hda", required_argument, 0, 0},
     {0, 0 ,0 ,0}
 };
 
@@ -1161,6 +1040,8 @@ int main(int argc, char** argv, char **envp) {
                 } else if (strcmp(long_options[long_option_idx].name, "append") == 0) {
                     kernel_cmdline = optarg;
                     strcpy(real_kernel_cmdline, kernel_cmdline);
+                } else if (strcmp(long_options[long_option_idx].name, "hda") == 0) {
+                    hda_filename = optarg;
                 } else {
                     usage();
                     return 1;
@@ -1180,6 +1061,7 @@ int main(int argc, char** argv, char **envp) {
     //     fprintf(stderr, "%s\n", argv[i]);
     // }
 
+#ifndef CONFIG_USER_ONLY
     // check the combination of input workloads
     if (kernel_filename != NULL && (ckpt_mem_filename != NULL || ckpt_cpu_filename != NULL)) {
         fprintf(stderr, "cannot specify -k and --ckpt-mem/--ckpt-cpu at same time\n");
@@ -1196,7 +1078,6 @@ int main(int argc, char** argv, char **envp) {
         }
     }
 
-#ifndef CONFIG_USER_ONLY
     ram = alloc_ram(ram_size);
     qemu_log("pid:%d, ram_size:%lx kernel_filename:%s\n", getpid(), ram_size, kernel_filename);
 #endif
@@ -1221,7 +1102,10 @@ int main(int argc, char** argv, char **envp) {
     }
 #else
     if (kernel_filename && !is_directory(kernel_filename)) {
-        load_elf(kernel_filename, &entry_addr);
+        if (load_elf(kernel_filename, &entry_addr)) {
+            printf("load kernel %s failed\n", kernel_filename);
+            laemu_exit(EXIT_FAILURE);
+        }
     }
 
 #if !defined (CONFIG_CLI) && !defined (CONFIG_PLUGIN)
@@ -1247,44 +1131,25 @@ int main(int argc, char** argv, char **envp) {
 #endif
     qemu_log_mask(CPU_LOG_PAGE, "entry_addr:%lx\n", entry_addr);
 
-    LoongArchCPU* cpu = aligned_alloc(64, sizeof(LoongArchCPU));
-    memset(cpu, 0, sizeof(LoongArchCPU));
+    ArchCPU* cpu = aligned_alloc(64, sizeof(ArchCPU));
+    memset(cpu, 0, sizeof(ArchCPU));
     CPUState *cs = CPU(cpu);
-    CPULoongArchState* env = &cpu->env;
+    CPUArchState* env = &cpu->env;
     cs->env = env;
     cpu_reset(cs);
+#if !defined(TARGET_RISCV)
     loongarch_core_initfn(env);
+#endif
     if (cpu_option) {
-        // "la464,+aaa,-bbb,+lsx,-alsx";
-        char* dot = strchr(cpu_option, ',');
-        if (dot) {
-            if (strncmp(cpu_option, "la464", dot - cpu_option) == 0) {
-                // loongarch_la464_initfn(env);
-            } else if (strncmp(cpu_option, "la664", dot - cpu_option) == 0) {
-                // loongarch_la664_initfn(env);
-            }
-            qemu_log("CPU:%s\n", cpu_option);
-            dot ++;
-            char* nextdot;
-            do {
-                nextdot = strchr(dot, ',');
-                cpu_set_feature(env, dot + 1, *dot == '+');
-                dot = nextdot + 1;
-            } while (nextdot);
-            fprintf(stderr, "lxy: %s:%d %s \n", __FILE__,__LINE__,__func__);
-        } else {
-            qemu_log("CPU:%s\n", cpu_option);
-            fprintf(stderr, "lxy: %s:%d %s \n", __FILE__,__LINE__,__func__);
-        }
+        parse_cpu_option(env, cpu_option);
     }
     cpu_clear_tc(env);
     env->timer_counter = INT64_MAX;
 #ifndef CONFIG_USER_ONLY
     env->timerid = timerid;
-    if (serial_plus) {
-        qemu_irq irq = qemu_allocate_irq(loongarch_cpu_set_irq, (void*)env, 7);
-        ss = simple_serial_init(0x1fe001e0, irq, 115200);
 
+    // check int
+    if (serial_plus) {
         struct sigevent sev;
         sev.sigev_notify = SIGEV_SIGNAL;
         sev.sigev_signo = SIGRTMIN + 1;
@@ -1308,14 +1173,28 @@ int main(int argc, char** argv, char **envp) {
 
     qemu_log("kernel_addr: %lx-%lx\n", kernel_addr_low, kernel_addr_high);
 
+#if defined (TARGET_LOONGARCH64)
+    if (serial_plus) {
+        qemu_irq irq = qemu_allocate_irq(loongarch_cpu_set_irq, env_cpu(env), 7);
+        ss = simple_serial_init(0x1fe001e0, irq, 115200);
+        io_register_device(ss, serial_plus_ioport_read, serial_plus_ioport_write, NULL, 0x1fe001e0, 8);
+    } else {
+        io_register_device(NULL, serial_ioport_read, serial_ioport_write, NULL, 0x1fe001e0, 8);
+    }
+
+    io_register_device(NULL, poweroff_ioport_read, poweroff_ioport_write, NULL, 0x100d0014, 8);
+    io_register_device(NULL, debugcon_ioport_read, debugcon_ioport_write, NULL, 0x1fe002e0, 8);
+
+    qemu_log("kernel_addr: %lx-%lx\n", kernel_addr_low, kernel_addr_high);
+
     if (initrd_filename) {
         uint64_t initrd_size;
         char* buffer = readfile(initrd_filename, &initrd_size);
-        ram_copy_bytes(initrd_start, buffer, initrd_size);
-        free(buffer);
         if (initrd_start < kernel_addr_high) {
             initrd_start = ROUND_UP(kernel_addr_high, 0x10000000);
         }
+        ram_copy_bytes(initrd_start, buffer, initrd_size);
+        free(buffer);
         if (kernel_cmdline) {
             sprintf(real_kernel_cmdline, "initrd=0x%lx,%ld %s", initrd_start, initrd_size, kernel_cmdline);
         } else {
@@ -1355,6 +1234,54 @@ int main(int argc, char** argv, char **envp) {
         }
         env->gpr[5] = kernel_arg_a1;
     }
+
+    if (hda_filename) {
+        qemu_irq irq = qemu_allocate_irq(loongarch_cpu_set_irq, env_cpu(env), 8);
+        blk = simple_virtio_blk_init(irq, hda_filename);
+        io_register_device(blk, virtio_blk_ioport_read, virtio_blk_ioport_write, simple_virtio_blk_fini, 0x1f000000, 0x1000);
+    }
+#elif defined (TARGET_RISCV64)
+
+    {
+        extern char* create_spike_dtb(uint64_t memory_size, const char* append, int serial_int, int virt_blk, int* dtb_size);
+        int dtb_size;
+        // char* dtb_buffer = readfile("spike_simple.dtb", &dtb_size);
+        if (!kernel_cmdline) {
+            kernel_cmdline = "swiotlb=64 dhash_entries=16384 ihash_entries=16384 nokaslr norandmaps console=ttyS0 earlycon";
+        }
+        qemu_log("kernel_cmdline:%s\n", kernel_cmdline);
+        char* dtb_buffer = create_spike_dtb(ram_size, kernel_cmdline, serial_plus, hda_filename != NULL, &dtb_size);
+        ram_copy_bytes(DTB_BLOB_ADDR, dtb_buffer, dtb_size);
+        free(dtb_buffer);
+        // a1
+        env->gpr[11] = DTB_BLOB_ADDR;
+    }
+
+    {
+        qemu_irq irq_m = qemu_allocate_irq(loongarch_cpu_set_irq, (void*)env_cpu(env), IRQ_M_EXT);
+        qemu_irq irq_s = qemu_allocate_irq(loongarch_cpu_set_irq, (void*)env_cpu(env), IRQ_S_EXT);
+        plic = riscv_plic_init(0, irq_m, irq_s, &plic_irq_rqeuest);
+        lsassert(plic);
+        io_register_device(plic, riscv_plic_ioport_read, riscv_plic_ioport_write, NULL, 0xc000000, 0x1000000);
+    }
+
+    if (serial_plus) {
+        qemu_irq irq = qemu_allocate_irq(plic_irq_rqeuest, (void*)plic, 1);
+        ss = simple_serial_init(0x10000000, irq, 115200);
+        io_register_device(ss, serial_plus_ioport_read, serial_plus_ioport_write, NULL, 0x10000000, 8);
+    } else {
+        io_register_device(NULL, serial_ioport_read, serial_ioport_write, NULL, 0x10000000, 8);
+    }
+
+    io_register_device(env, clint_ioport_read, clint_ioport_write, NULL, 0x2000000, 0xc000);
+    io_register_device(NULL, poweroff_ioport_read, poweroff_ioport_write, NULL, 0x100d0014, 8);
+
+    if (hda_filename) {
+        qemu_irq irq = qemu_allocate_irq(plic_irq_rqeuest, (void*)plic, 2);
+        blk = simple_virtio_blk_init(irq, hda_filename);
+        io_register_device(blk, virtio_blk_ioport_read, virtio_blk_ioport_write, simple_virtio_blk_fini, 0x10001000, 0x1000);
+    }
+#endif
 
 #endif
     env->pc = entry_addr;
@@ -1437,7 +1364,7 @@ int main(int argc, char** argv, char **envp) {
     for (int i = 0; i < guest_envc; i++) {
         ram_std(sp + (1 + guest_argc + 1) * 8 +(i * 8), guest_envv_addr[i]);
     }
-    env->gpr[3] = sp;
+    cpu_set_sp(env, sp);
     // fprintf(stderr, "guest_sp:%lx\n", sp);
     // for (int i = 0; i < guest_argc + 2; i++) {
     //     fprintf(stderr, "%lx %lx\n", sp, ram_ldud(sp + i *8));
@@ -1460,10 +1387,8 @@ int main(int argc, char** argv, char **envp) {
             fprintf(stderr, "%s\n", error);
             laemu_exit(EXIT_FAILURE);
         }
-        plugin_ops = install_func(plugin_arg);
-        if (plugin_ops && plugin_ops->emu_start) {
-            plugin_ops->emu_start();
-        }
+        plugin_ops = *install_func(plugin_arg);
+        PLUGIN_CALL(emu_start);
     }
 #endif
     if (gdbserver) {
@@ -1487,4 +1412,25 @@ int main(int argc, char** argv, char **envp) {
     return 0;
 }
 
+#endif
+
+#if defined (CONFIG_PLUGIN)
+#if defined(CONFIG_USER_ONLY)
+int la_emu_probe_get_physical_address(uint64_t *physical, int *prot, uint64_t address, Plugin_MMUAccessType access_type) {
+    *physical = address;
+    *prot = PLUGIN_MMU_DATA_LOAD;
+    return 0;
+}
+#else
+#if defined(TARGET_LOONGARCH64)
+int la_emu_probe_get_physical_address(uint64_t *physical, int *prot, uint64_t address, Plugin_MMUAccessType access_type) {
+    return probe_get_physical_address(current_env, physical, prot, address, (MMUAccessType)access_type);
+}
+#endif
+#endif
+
+int la_emu_ram_read(uint64_t addr, uint64_t size, void* data) {
+    memcpy(data, ram + addr, size);
+    return 0;
+}
 #endif
