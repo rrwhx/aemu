@@ -1,0 +1,8 @@
+[Match]
+Name=en* eth*
+
+[Network]
+Address=192.0.2.2/24
+LinkLocalAddressing=no
+IPv6AcceptRA=no
+LLDP=no

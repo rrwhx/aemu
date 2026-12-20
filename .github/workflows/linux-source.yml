@@ -1,0 +1,166 @@
+name: Linux from source
+
+# Build custom driver fixtures and unmodified upstream defconfigs on demand.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  kernel:
+    name: Kernel and drivers / ${{ matrix.arch }} / ${{ matrix.ubuntu }}
+    runs-on: ${{ matrix.ubuntu }}
+    strategy:
+      fail-fast: false
+      matrix:
+        ubuntu: [ubuntu-22.04, ubuntu-26.04]
+        arch: [i386, x86_64, aarch64, loongarch64, riscv64]
+    env:
+      ARCH: ${{ matrix.arch }}
+      EMULATOR: build/aemu-system-${{ matrix.arch }}
+      SMOKE_DIR: build/linux-smoke/${{ matrix.arch }}
+      STOCK_DIR: build/linux-stock/${{ matrix.arch }}
+      STOCK_TEST: ${{ matrix.ubuntu == 'ubuntu-26.04' }}
+      LINUX_VERSION: ${{ matrix.ubuntu == 'ubuntu-22.04' && '7.0.7' || '7.3.9' }}
+    steps:
+    - uses: actions/checkout@v7
+    - name: Install kernel build dependencies
+      run: |
+        sudo apt-get update
+        deps=(bc bison flex libssl-dev libelf-dev cpio e2fsprogs device-tree-compiler libfdt-dev zlib1g-dev xxd)
+        if [[ "${{ matrix.ubuntu }}" == ubuntu-26.04 ]]; then
+          deps+=(qemu-utils clang-21 lld-21)
+        fi
+        case "$ARCH" in
+          aarch64) deps+=(gcc-aarch64-linux-gnu) ;;
+          riscv64) deps+=(gcc-riscv64-linux-gnu opensbi) ;;
+          loongarch64)
+            if [[ "${{ matrix.ubuntu }}" == ubuntu-26.04 ]]; then
+              deps+=(gcc-loongarch64-linux-gnu)
+            fi
+            ;;
+        esac
+        sudo apt-get install -y "${deps[@]}"
+        if [[ "$ARCH" == loongarch64 ]]; then
+          bash tests/install-guest-tools.sh "$RUNNER_TEMP/toolchains" loongarch64 >> "$GITHUB_ENV"
+        fi
+    - name: Build the emulator and the smoke kernel
+      run: |
+        archive="$RUNNER_TEMP/linux-$LINUX_VERSION.tar.xz"
+        curl -fsSL --retry 3 "https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-$LINUX_VERSION.tar.xz" -o "$archive"
+        case "$LINUX_VERSION" in
+          7.0.7) sha=c8e1fe86a3aaff2de6f7401383f959283510c389ff84c15ab711c8fbceb25df4 ;;
+          7.3.9) sha=0b4e36affa68dcfe85fee4575e1760060fbf5d47b1794d63f9509c1a5dcc34ae ;;
+        esac
+        printf '%s  %s\n' "$sha" "$archive" |
+          sha256sum --check --status
+        tar -xf "$archive" -C "$RUNNER_TEMP"
+        ./configure
+        make -j"$(nproc)" "$EMULATOR"
+        src="$RUNNER_TEMP/linux-$LINUX_VERSION"
+        devices=()
+        if [[ "${{ matrix.ubuntu }}" == ubuntu-26.04 ]]; then
+          devices+=(RTC_TEST=1 NVME_TEST=1 VIRTIO_PCI_TEST=1 MI300X_TEST=1
+                    AMDGPU_CLANG=clang-21 AMDGPU_LLD=ld.lld-21)
+          if [[ "$ARCH" == aarch64 ]]; then
+            devices+=(ETHOSU_TEST=1)
+          fi
+          kmd=fb2352eafac9a9dd92727397223c4e236077f55c
+          sha=e41f46d3a815c81d01a721b09dda49abeb995110d701daaa04e79e88811773b8
+          tarball="$RUNNER_TEMP/tt-kmd.tar.gz"
+          curl -fsSL --retry 3 "https://codeload.github.com/tenstorrent/tt-kmd/tar.gz/$kmd" -o "$tarball"
+          printf '%s  %s\n' "$sha" "$tarball" | sha256sum --check --status
+          tar -xf "$tarball" -C "$RUNNER_TEMP"
+          devices+=(WORMHOLE_TEST=1 TT_KMD="$RUNNER_TEMP/tt-kmd-$kmd")
+        fi
+        env DISK_TEST=1 JOBS="$(nproc)" "${devices[@]}" tests/functional/linux-boot/build.sh "$ARCH" "$src" "$SMOKE_DIR"
+    - name: Boot, restore a checkpoint, and reopen the root disk
+      run: |
+        run=(tests/functional/linux-boot/run.sh "$ARCH" "$SMOKE_DIR" "$EMULATOR")
+        "${run[@]}"
+        SERIAL_TEST=1 "${run[@]}"
+        DETERMINISTIC=1 SERIAL_TEST=1 MONITOR_TEST=1 "${run[@]}"
+        CHECKPOINT_TEST=1 "${run[@]}"
+        DISK_TEST=1 "${run[@]}"
+    - name: Check replacement and extended command lines inside Linux
+      if: env.STOCK_TEST == 'true'
+      run: |
+        run=(tests/functional/linux-boot/run.sh "$ARCH" "$SMOKE_DIR" "$EMULATOR")
+        console=ttyS0
+        if [[ "$ARCH" == aarch64 ]]; then console=ttyAMA0; fi
+        log="$SMOKE_DIR/boot-full.log"
+        BOOT_LOG="$log" BOOT_APPEND="console=$console" "${run[@]}"
+        grep -ai "command line: .*console=$console" "$log"
+        if grep -aiq 'command line: .*initcall_blacklist=' "$log"; then exit 1; fi
+        log="$SMOKE_DIR/boot-extra.log"
+        BOOT_LOG="$log" BOOT_APPEND_EXTRA=loglevel=7 "${run[@]}"
+        grep -ai 'command line: .*initcall_blacklist=.* loglevel=7' "$log"
+    - name: Check mixed PCIe and platform devices with Linux drivers
+      if: matrix.ubuntu == 'ubuntu-26.04'
+      run: |
+        run=(tests/functional/linux-boot/run.sh "$ARCH" "$SMOKE_DIR" "$EMULATOR")
+        RTC_TEST=1 "${run[@]}"
+        if [[ "$ARCH" == x86_64 ]]; then
+          VIRTIO_TEST=1 "${run[@]}"
+          VIRTIO_TEST=1 VIRTIO_MULTI=1 "${run[@]}"
+        fi
+        VIRTIO_PCI_TEST=1 "${run[@]}"
+        VIRTIO_PCI_TEST=1 VIRTIO_MULTI=1 "${run[@]}"
+        NVME_TEST=1 "${run[@]}"
+        DISK_TEST=virtio-pci "${run[@]}"
+        DISK_TEST=nvme "${run[@]}"
+        DISK_FORMAT=qcow2 DISK_TEST=nvme "${run[@]}"
+        MI300X_TEST=1 "${run[@]}"
+        if [[ "$ARCH" == aarch64 ]]; then
+          ETHOSU_TEST=1 "${run[@]}"
+        fi
+        WORMHOLE_TEST=1 "${run[@]}"
+    - name: Build an upstream defconfig kernel
+      if: env.STOCK_TEST == 'true'
+      run: |
+        cross=
+        config=defconfig
+        image=vmlinux
+        case "$ARCH" in
+          i386|x86_64) arch=x86; config="${ARCH}_defconfig"; image=bzImage ;;
+          aarch64) arch=arm64; cross=aarch64-linux-gnu-; image=Image ;;
+          riscv64) arch=riscv; cross=riscv64-linux-gnu-; image=Image ;;
+          loongarch64) arch=loongarch; cross="$CROSS_COMPILE_LOONGARCH64"; config=loongson64_defconfig ;;
+        esac
+        kernel_make=(make -C "$RUNNER_TEMP/linux-$LINUX_VERSION" O="$PWD/$STOCK_DIR"
+                     ARCH="$arch" CROSS_COMPILE="$cross")
+        "${kernel_make[@]}" "$config"
+        "${kernel_make[@]}" -j"$(nproc)" "$image"
+    - name: Boot the upstream defconfig with an independent smoke initrd
+      if: env.STOCK_TEST == 'true'
+      run: |
+        log="$STOCK_DIR/boot-stock-default.log"
+        timeout=600
+        if [[ "$ARCH" == loongarch64 ]]; then
+          timeout=60
+        fi
+        TIMEOUT="$timeout" INITRD_FILE="$SMOKE_DIR/initrd.cpio" BOOT_LOG="$log" \
+          tests/functional/linux-boot/run.sh "$ARCH" "$STOCK_DIR" "$EMULATOR"
+        if [[ "$ARCH" == loongarch64 ]]; then
+          grep -aFq 'i8042: No controller found' "$log"
+          echo 'Stock LoongArch Linux probed i8042 and powered off successfully.' >> "$GITHUB_STEP_SUMMARY"
+        elif [[ "$ARCH" == i386 || "$ARCH" == x86_64 ]]; then
+          TIMEOUT="$timeout" INITRD_FILE="$SMOKE_DIR/initrd.cpio" \
+            X86_KERNEL="$STOCK_DIR/arch/x86/boot/bzImage" BOOT_LOG="$STOCK_DIR/boot-stock-bzImage.log" \
+            tests/functional/linux-boot/run.sh "$ARCH" "$STOCK_DIR" "$EMULATOR"
+        fi
+    - name: Save smoke logs on failure
+      if: failure()
+      uses: actions/upload-artifact@v7
+      with:
+        name: ${{ matrix.arch }}-linux-${{ env.LINUX_VERSION }}-smoke
+        path: ${{ env.SMOKE_DIR }}/**/*.log
+        if-no-files-found: ignore
+    - name: Save stock boot logs
+      if: always() && env.STOCK_TEST == 'true'
+      uses: actions/upload-artifact@v7
+      with:
+        name: ${{ matrix.arch }}-stock-linux-boot
+        path: ${{ env.STOCK_DIR }}/boot-stock*.log
+        if-no-files-found: ignore

@@ -1,0 +1,31 @@
+/* One entry per configurable device. Expand for the kind enum, public
+ * metadata and system wiring. Metadata-only tools need no device code. */
+VIRTIO(BLK, STORAGE, "blk", "VirtIO block disk", DISK_KEYS, create_blk)
+PCI_DISK(NVME, "nvme", "NVMe controller with one namespace",
+         DISK_KEYS | KEY(SERIAL), nvme_attach)
+VIRTIO(NET, NETWORK, "net", "VirtIO network adapter",
+       KEY(BACKEND) | KEY(FD) | KEY(HOSTFWD) | KEY(HOST_LOOPBACK), create_net)
+VIRTIO(9P, FILESYSTEM, "9p", "VirtIO 9p directory",
+       KEY(PATH) | KEY(MOUNT_TAG) | KEY(READONLY), create_9p)
+VIRTIO(CONSOLE, MISC, "console", "VirtIO serial console", KEY(FD) | KEY(PATH), create_stream)
+VIRTIO(VSOCK, MISC, "vsock", "VirtIO guest-to-host stream",
+       KEY(FD) | KEY(PATH) | KEY(PORT) | KEY(GUEST_CID), create_stream)
+VIRTIO(RNG, MISC, "rng", "VirtIO entropy source", 0, create_rng)
+VIRTIO(RTC, MISC, "rtc", "VirtIO read-only UTC clock", 0, create_rtc)
+
+ACCEL(MI300X, 0, "aemu,mi300x", "AEMU0001",
+      MMIO(mi300x_ops, "mi300x", "AMD Instinct MI300X (AEMU AQL test interface)",
+           TEST_FOR(MI300X, PCI)),
+      PCI(mi300x_pci_attach, "mi300x", "AMD Instinct MI300X (amdgpu/KFD interface)"))
+ACCEL(WORMHOLE, 0, "aemu,wormhole-b0", "AEMU0002",
+      MMIO(wormhole_ops, "wormhole", "Tenstorrent Wormhole B0 (AEMU test interface)",
+           TEST_FOR(WORMHOLE, PCI)),
+      PCI(wormhole_pci_attach, "wormhole", "Tenstorrent Wormhole B0 (tt-kmd interface)"))
+ACCEL(ETHOS_U65, 0, "arm,ethos-u65", "AEMU0003",
+      MMIO(ethos_u65_ops, "ethos-u65", "Arm Ethos-U65-256 (Ethos-U driver interface)"))
+ACCEL(B200, 0, "aemu,b200", "AEMU0004",
+      MMIO(b200_ops, "b200", "NVIDIA B200 (AEMU SM100a test interface)", TEST_FOR(GB100, PCI)),
+      PCI(b200_pci_attach, "b200", "NVIDIA B200 (AEMU SM100a test interface, 16 MiB VRAM)",
+          TEST_FOR(GB100, PCI)))
+ACCEL(GB100, KEY(VRAM), NULL, NULL,
+      PCI(gb100_pci_attach, "gb100", "NVIDIA GB100 (R580, R595 and R620 driver interfaces)"))

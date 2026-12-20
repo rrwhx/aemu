@@ -1,0 +1,37 @@
+AEMU_CORE_1.0 {
+    global:
+        aemu_core_architecture;
+        aemu_core_mode;
+        aemu_core_create;
+        aemu_core_destroy;
+        aemu_core_read_ram;
+        aemu_core_write_ram;
+        aemu_core_read_reg;
+        aemu_core_write_reg;
+        aemu_core_run;
+    local:
+        *;
+};
+
+AEMU_CORE_1.1 {
+    global:
+        aemu_core_get_syscall;
+} AEMU_CORE_1.0;
+
+AEMU_CORE_1.2 {
+    global:
+        aemu_core_get_exception;
+} AEMU_CORE_1.1;
+
+AEMU_CORE_1.3 {
+    global:
+        aemu_core_create_with_cpu;
+        aemu_core_reset;
+} AEMU_CORE_1.2;
+
+AEMU_CORE_1.4 {
+    global:
+        aemu_core_reg_info;
+        aemu_core_read_register;
+        aemu_core_write_register;
+} AEMU_CORE_1.3;

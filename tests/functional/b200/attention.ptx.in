@@ -1,0 +1,87 @@
+// One block computes 128 queries over 16 keys of dimension 16.
+// Q, K and transposed V are K-major FP16 tiles with two 16-byte planes.
+.visible .entry attention(.param .u64 out, .param .u64 in)
+.reqntid 128, 1, 1
+{
+    .shared .align 128 .b8 tiles[12288];
+    .shared .align 8 .b64 ready;
+    .shared .align 4 .u32 allocation;
+    .reg .b32 %r<32>;
+    .reg .f32 %f<20>;
+    .reg .b64 %d<9>;
+    .reg .pred %p, %q, %wait, %keep;
+    mov.u32 %r0, %tid.x;
+    setp.lt.u32 %p,%r0,32;
+    setp.eq.u32 %q,%r0,0;
+    @%q mbarrier.init.shared::cta.b64 [ready], 1;
+    @%p tcgen05.alloc.cta_group::1.sync.aligned.shared::cta.b32 [allocation],32;
+    @%p tcgen05.relinquish_alloc_permit.cta_group::1.sync.aligned;
+    ld.param.u64 %d0,[in];
+    mad.wide.u32 %d1,%r0,16,%d0;
+    mov.u32 %r1, tiles;
+    mad.lo.u32 %r2,%r0,16,%r1;
+    ld.global.v4.u32 {%r4,%r5,%r6,%r7},[%d1+0];
+    st.shared.v4.u32 [%r2+0],{%r4,%r5,%r6,%r7};
+    ld.global.v4.u32 {%r4,%r5,%r6,%r7},[%d1+2048];
+    st.shared.v4.u32 [%r2+2048],{%r4,%r5,%r6,%r7};
+    ld.global.v4.u32 {%r4,%r5,%r6,%r7},[%d1+4096];
+    st.shared.v4.u32 [%r2+4096],{%r4,%r5,%r6,%r7};
+    ld.global.v4.u32 {%r4,%r5,%r6,%r7},[%d1+6144];
+    st.shared.v4.u32 [%r2+6144],{%r4,%r5,%r6,%r7};
+    ld.global.v4.u32 {%r4,%r5,%r6,%r7},[%d1+8192];
+    st.shared.v4.u32 [%r2+8192],{%r4,%r5,%r6,%r7};
+    ld.global.v4.u32 {%r4,%r5,%r6,%r7},[%d1+10240];
+    st.shared.v4.u32 [%r2+10240],{%r4,%r5,%r6,%r7};
+    fence.proxy.async.shared::cta;
+    bar.sync 0;
+    ld.shared.u32 %r3,[allocation];
+    shr.u32 %r4,%r1,4;
+    cvt.u64.u32 %d2,%r4;
+    or.b64 %d3,%d2,0x400800800000;
+    add.u64 %d4,%d3,256;
+    add.u64 %d7,%d3,512;
+    mov.u32 %r5,0x08040010;
+    mov.pred %keep,0;
+    add.u32 %r16,%r3,16;
+    // Stage Q in TMEM. The first product writes the score matrix.
+    @%q tcgen05.cp.cta_group::1.128x256b [%r16], %d3;
+    @%q tcgen05.mma.cta_group::1.kind::f16 [%r3], [%r16], %d4, %r5, %keep;
+    @%q tcgen05.commit.cta_group::1.mbarrier::arrive::one.shared::cluster.b64 [ready];
+scores:
+    mbarrier.try_wait.parity.shared::cta.b64 %wait,[ready],0;
+    @!%wait bra scores;
+    tcgen05.fence::after_thread_sync;
+    shr.u32 %r6,%r0,5;
+    shl.b32 %r6,%r6,21;
+    add.u32 %r6,%r3,%r6;
+    tcgen05.ld.sync.aligned.32x32b.x16.b32 {@SCORES@},[%r6];
+    tcgen05.wait::ld.sync.aligned;
+    // Stable row softmax of Q K^T / sqrt(16).
+    mov.f32 %f16,%f0;
+@MAX@
+    mov.f32 %f17,0f00000000;
+@EXP@
+    rcp.rn.f32 %f17,%f17;
+@PACK@
+    // Reuse Q's columns for the probabilities, then compute P V.
+    add.u32 %r7,%r6,16;
+    tcgen05.st.sync.aligned.32x32b.x8.b32 [%r7],{@PROBS@};
+    tcgen05.wait::st.sync.aligned;
+    tcgen05.fence::before_thread_sync;
+    bar.sync 0;
+    tcgen05.fence::after_thread_sync;
+    @%q tcgen05.mma.cta_group::1.kind::f16 [%r3], [%r16], %d7, %r5, %keep;
+    @%q tcgen05.commit.cta_group::1.mbarrier::arrive::one.shared::cluster.b64 [ready];
+output:
+    mbarrier.try_wait.parity.shared::cta.b64 %wait,[ready],1;
+    @!%wait bra output;
+    tcgen05.fence::after_thread_sync;
+    tcgen05.ld.sync.aligned.32x32b.x16.b32 {@SCORES@},[%r6];
+    tcgen05.wait::ld.sync.aligned;
+    ld.param.u64 %d5,[out];
+    mad.wide.u32 %d6,%r0,64,%d5;
+@OUTPUT@
+    bar.sync 0;
+    @%p tcgen05.dealloc.cta_group::1.sync.aligned.b32 %r3,32;
+    ret;
+}

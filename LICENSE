@@ -1,0 +1,9 @@
+AEMU licensing information
+
+Individual files and bundled components carry their own copyright and
+license notices. Those notices and the accompanying license texts apply
+to the material they cover. This repository does not specify a blanket
+license for original AEMU code without an explicit license notice.
+
+See docs/third-party.md for the inventory, source references and locations
+of license texts. This index grants no additional rights.

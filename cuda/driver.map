@@ -1,0 +1,4 @@
+{
+    global: cu[A-Z]*; aemu_cuda_*;
+    local: *;
+};

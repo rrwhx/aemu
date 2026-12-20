@@ -1,0 +1,119 @@
+/dts-v1/;
+
+/ {
+    model = "aemu";
+    compatible = "loongson,loongson3";
+    #address-cells = <2>;
+    #size-cells = <2>;
+
+    chosen {
+        stdout-path = "/serial@1fe001e0";
+    };
+
+    memory@0 {
+        device_type = "memory";
+        reg = <0 0 0 0x10000000>;
+    };
+
+    cpus {
+        #address-cells = <1>;
+        #size-cells = <0>;
+        cpu@0 {
+            device_type = "cpu";
+            reg = <0>;
+            clocks = <&cpu_clk>;
+        };
+    };
+
+    cpu_clk: cpu-clock {
+        compatible = "fixed-clock";
+        #clock-cells = <0>;
+        clock-frequency = <2500000000>;
+    };
+
+    intc: interrupt-controller {
+        compatible = "loongson,cpu-interrupt-controller";
+        interrupt-controller;
+        #address-cells = <0>;
+        #interrupt-cells = <1>;
+    };
+
+    /* Legacy port numbers start at zero. No PS/2 controller is wired. */
+    isa@18000000 {
+        compatible = "isa";
+        #address-cells = <2>;
+        #size-cells = <1>;
+        ranges = <1 0 0 0x18000000 0x10000>;
+    };
+
+    serial@1fe001e0 {
+        compatible = "ns16550a";
+        reg = <0 0x1fe001e0 0 8>;
+        clock-frequency = <100000000>;
+        no-loopback-test;
+        interrupt-parent = <&intc>;
+        interrupts = <7>;
+    };
+
+    /* VirtIO MMIO windows with dedicated interrupt inputs. */
+    virtio@1f000000 {
+        compatible = "virtio,mmio";
+        reg = <0 0x1f000000 0 0x1000>;
+        interrupt-parent = <&intc>;
+        interrupts = <8>;
+    };
+
+    virtio@1f001000 {
+        compatible = "virtio,mmio";
+        reg = <0 0x1f001000 0 0x1000>;
+        interrupt-parent = <&intc>;
+        interrupts = <9>;
+    };
+
+    virtio@1f002000 {
+        compatible = "virtio,mmio";
+        reg = <0 0x1f002000 0 0x1000>;
+        interrupt-parent = <&intc>;
+        interrupts = <6>;
+    };
+
+    virtio@1f003000 {
+        compatible = "virtio,mmio";
+        reg = <0 0x1f003000 0 0x1000>;
+        interrupt-parent = <&intc>;
+        interrupts = <5>;
+    };
+
+    virtio@1f004000 {
+        compatible = "virtio,mmio";
+        reg = <0 0x1f004000 0 0x1000>;
+        interrupt-parent = <&intc>;
+        interrupts = <4>;
+    };
+
+    virtio@1f005000 {
+        compatible = "virtio,mmio";
+        reg = <0 0x1f005000 0 0x1000>;
+        interrupt-parent = <&intc>;
+        interrupts = <3>;
+    };
+
+    virtio@1f006000 {
+        compatible = "virtio,mmio";
+        reg = <0 0x1f006000 0 0x1000>;
+        interrupt-parent = <&intc>;
+        interrupts = <2>;
+    };
+
+    pm: syscon@100d0014 {
+        compatible = "syscon";
+        reg = <0 0x100d0014 0 4>;
+    };
+
+    poweroff {
+        compatible = "syscon-poweroff";
+        regmap = <&pm>;
+        offset = <0>;
+        value = <0x3c00>;
+    };
+};

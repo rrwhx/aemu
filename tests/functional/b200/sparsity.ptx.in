@@ -1,0 +1,15 @@
+    // B has four 16-byte K planes of eight rows each. Two metadata
+    // columns at TMEM 16 and 17 exercise both sparsity selectors.
+    add.u64 %d4,%d2,0x400800080100;
+    mad.wide.u32 %d7,%r0,8,%d0;
+    ld.global.v2.b32 {%r8,%r9},[%d7+5120];
+    shr.u32 %r6,%r0,5;
+    shl.b32 %r6,%r6,21;
+    add.u32 %r6,%r3,%r6;
+    add.u32 %r6,%r6,16;
+    tcgen05.st.sync.aligned.32x32b.x2.b32 [%r6],{%r8,%r9};
+    tcgen05.wait::st.sync.aligned;
+    tcgen05.fence::before_thread_sync;
+    bar.sync 0;
+    tcgen05.fence::after_thread_sync;
+    add.u32 %r7,%r3,16;

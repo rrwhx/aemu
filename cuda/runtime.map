@@ -1,0 +1,4 @@
+libcudart.so.@MAJOR@ {
+    global: __cuda*; cuda*;
+    local: *;
+};

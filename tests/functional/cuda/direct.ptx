@@ -1,0 +1,166 @@
+// Small direct-mode probes. Generate native instructions with CUDA 12.8 ptxas.
+.version 8.7
+.target sm_100a
+.address_size 64
+
+.visible .global .align 8 .u64 counter = 42;
+.visible .global .align 4 .u32 zero;
+
+// One output record per CTA. A kernel without static shared variables
+// still has the system prefix and can query its dynamic allocation.
+.visible .entry launch_info(.param .u64 dst) {
+    .reg .u64 a, id;
+    .reg .b32 r<7>;
+    ld.param.u64 a, [dst];
+    mov.u32 r0, %ctaid.x;
+    mad.wide.u32 a, r0, 32, a;
+    mov.u32 r1, %smid;
+    mov.u32 r2, %nsmid;
+    mov.u32 r3, %dynamic_smem_size;
+    mov.u32 r4, %total_smem_size;
+    mov.u32 r5, %aggr_smem_size;
+    mov.b32 r6, %reserved_smem_offset_cap;
+    mov.u64 id, %gridid;
+    st.global.v2.u32 [a], {r1,r2};
+    st.global.v2.u32 [a+8], {r3,r4};
+    st.global.v2.u32 [a+16], {r5,r6};
+    st.global.u64 [a+24], id;
+    ret;
+}
+
+.visible .entry fixed_cluster(.param .u64 dst)
+.reqnctapercluster 2, 2, 1
+{
+    .reg .u64 a;
+    .reg .u32 r<5>;
+    .reg .pred p;
+    ld.param.u64 a, [dst];
+    mov.u32 r0, %ctaid.x;
+    mov.u32 r1, %ctaid.y;
+    mov.u32 r2, %nctaid.x;
+    mad.lo.u32 r0, r1, r2, r0;
+    mad.wide.u32 a, r0, 16, a;
+    mov.pred p, %is_explicit_cluster;
+    selp.u32 r1, 1, 0, p;
+    mov.u32 r2, %cluster_ctarank;
+    mov.u32 r3, %cluster_nctarank;
+    mov.u32 r4, %clusterid.x;
+    st.global.v4.u32 [a], {r1,r2,r3,r4};
+    ret;
+}
+
+.visible .entry dimensions(.param .u64 dst) {
+    .reg .u64 a;
+    .reg .b32 r<6>;
+    ld.param.u64 a, [dst];
+    mov.u32 r0, %ntid.x;
+    mov.u32 r1, %ntid.y;
+    mov.u32 r2, %ntid.z;
+    mov.u32 r3, %nctaid.x;
+    mov.u32 r4, %nctaid.y;
+    mov.u32 r5, %nctaid.z;
+    st.global.u32 [a], r0;
+    st.global.u32 [a+4], r1;
+    st.global.u32 [a+8], r2;
+    st.global.u32 [a+12], r3;
+    st.global.u32 [a+16], r4;
+    st.global.u32 [a+20], r5;
+    ret;
+}
+
+.visible .entry globals(.param .u32 n, .param .u64 dst) {
+    .reg .u64 a, b, t;
+    .reg .u32 x, y;
+    ld.param.u64 a, [dst];
+    ld.param.u32 x, [n];
+    ld.global.u64 t, [counter];
+    ld.global.u32 y, [zero];
+    cvt.u64.u32 b, x;
+    add.u64 t, t, b;
+    add.u32 y, y, x;
+    st.global.u64 [a], t;
+    st.global.u32 [a+8], y;
+    st.global.u64 [counter], t;
+    st.global.u32 [zero], y;
+    ret;
+}
+
+.visible .entry packed(.param .u64 src, .param .u64 dst) {
+    .reg .u64 a, b;
+    .reg .b32 x,y,z,w,r<10>;
+    ld.param.u64 a, [src];
+    ld.param.u64 b, [dst];
+    ld.global.v4.u32 {x,y,z,w}, [a];
+    dp4a.s32.s32 r0, x, y, z;
+    dp4a.u32.u32 r1, x, y, z;
+    add.rn.f16x2 r2, x, y;
+    mul.rn.f16x2 r3, x, y;
+    fma.rn.f16x2 r4, x, y, z;
+    add.rn.bf16x2 r5, x, y;
+    mul.rn.bf16x2 r6, x, y;
+    fma.rn.bf16x2 r7, x, y, z;
+    st.global.v4.b32 [b], {r0,r1,r2,r3};
+    st.global.v4.b32 [b+16], {r4,r5,r6,r7};
+    ret;
+}
+
+.visible .entry atomics(.param .u64 dst, .param .u64 result) {
+    .reg .u64 a, b, r<5>;
+    .reg .f32 f;
+    ld.param.u64 a, [dst];
+    ld.param.u64 b, [result];
+    atom.global.add.f32 f, [a], 0f3f800000;
+    red.global.add.f32 [a], 0f3f000000;
+    atom.global.add.u64 r0, [a+8], 4294967299;
+    red.global.add.u64 [a+8], 1;
+    atom.global.exch.b64 r1, [a+16], 19;
+    atom.global.cas.b64 r2, [a+24], 4, 29;
+    st.global.f32 [b], f;
+    st.global.b64 [b+8], r0;
+    st.global.b64 [b+16], r1;
+    st.global.b64 [b+24], r2;
+    ret;
+}
+
+.visible .entry mma_i8(.param .u64 src, .param .u64 dst) {
+    .reg .u64 x,y,off;
+    .reg .b32 a<4>,b<2>,d<4>,tid;
+    ld.param.u64 x,[src];
+    ld.param.u64 y,[dst];
+    mov.u32 tid,%tid.x;
+    mul.wide.u32 off,tid,16;
+    add.u64 x,x,off;
+    add.u64 y,y,off;
+    ld.global.v4.b32 {a0,a1,a2,a3},[x];
+    ld.global.v2.b32 {b0,b1},[x+512];
+    mma.sync.aligned.m16n8k32.row.col.s32.s8.s8.s32
+        {d0,d1,d2,d3}, {a0,a1,a2,a3}, {b0,b1}, {0,0,0,0};
+    st.global.v4.b32 [y],{d0,d1,d2,d3};
+    ret;
+}
+
+.extern .func (.param .b32 result) vprintf(.param .b64 fmt, .param .b64 args);
+
+.visible .entry print_value(.param .u64 fmt, .param .u64 dst) {
+    .local .align 8 .b8 buf[16];
+    .reg .b32 tid,n;
+    .reg .b64 a,b,p;
+    mov.u32 tid, %tid.x;
+    ld.param.u64 a, [fmt];
+    ld.param.u64 b, [dst];
+    mad.wide.u32 b, tid, 4, b;
+    st.local.u32 [buf], tid;
+    st.local.u64 [buf+8], 0x123456789;
+    mov.u64 p, buf;
+    cvta.local.u64 p, p;
+    {
+        .param .b64 f, v;
+        .param .b32 retcode;
+        st.param.b64 [f], a;
+        st.param.b64 [v], p;
+        call.uni (retcode), vprintf, (f,v);
+        ld.param.b32 n, [retcode];
+    }
+    st.global.b32 [b], n;
+    ret;
+}

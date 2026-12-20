@@ -1,0 +1,153 @@
+name: AEMU CI
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+
+permissions:
+  contents: read
+
+jobs:
+  frontend:
+    name: Frontend / all targets / ${{ matrix.compiler }} / ${{ matrix.ubuntu }}
+    runs-on: ${{ matrix.ubuntu }}
+    strategy:
+      fail-fast: false
+      matrix:
+        ubuntu: [ubuntu-22.04, ubuntu-26.04]
+        compiler: [gcc, clang]
+    steps:
+    - uses: actions/checkout@v7
+    - name: Install host and guest compilers
+      run: |
+        sudo apt-get update
+        # Ubuntu 26.04's slirp.pc requires glib-2.0.pc, but libslirp-dev
+        # depends only on the runtime package.
+        sudo apt-get install -y clang device-tree-compiler libfdt-dev zlib1g-dev libzstd-dev \
+          libslirp-dev libglib2.0-dev qemu-utils pkg-config xxd \
+          gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross
+        tools=(loongarch64)
+        if [[ "${{ matrix.ubuntu }}" == ubuntu-26.04 ]]; then
+          sudo apt-get install -y gcc-loongarch64-linux-gnu
+        else
+          # Jammy lacks SME2/GCS, RISC-V CFI and vector register clobbers.
+          tools+=(aarch64 riscv64)
+        fi
+        bash tests/install-guest-tools.sh "$RUNNER_TEMP/toolchains" "${tools[@]}" >> "$GITHUB_ENV"
+    - name: Configure all five targets
+      env:
+        CC: ${{ matrix.compiler }}
+      run: |
+        options=(--enable-stat --enable-slirp --enable-zstd)
+        if [[ "$CC" == gcc && "${{ matrix.ubuntu }}" == ubuntu-26.04 ]]; then
+          options+=(--enable-plugins)
+        fi
+        mkdir -p build
+        cd build
+        ../configure "${options[@]}"
+    - name: Check documentation, provenance and formatting
+      if: matrix.ubuntu == 'ubuntu-26.04' && matrix.compiler == 'gcc'
+      run: |
+        sudo apt-get install -y clang-format-21
+        make -C build check-maintenance CLANG_FORMAT=clang-format-21
+    - name: Build and check the saved configuration
+      run: make -C build -j"$(nproc)" check
+    - name: Build and test without Slirp or zstd
+      if: matrix.compiler == 'gcc'
+      run: |
+        ./configure --build-dir=build/minimal --cc=gcc --disable-slirp --disable-zstd
+        make -C build/minimal -j"$(nproc)" aemu-system-x86_64 check-block
+
+  sanitize:
+    name: Sanitizers / device and accelerator host tests / clang
+    runs-on: ubuntu-26.04
+    steps:
+    - uses: actions/checkout@v7
+    - name: Install host dependencies
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y clang device-tree-compiler libfdt-dev qemu-utils zlib1g-dev libzstd-dev pkg-config xxd
+    - name: Run AddressSanitizer and UndefinedBehaviorSanitizer
+      run: |
+        ./configure --cc=clang
+        make -C build -j"$(nproc)" check-sanitize
+
+  linux:
+    name: Linux / ${{ matrix.arch }} / cross-gcc
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [i386, x86_64, aarch64, loongarch64, riscv64]
+    env:
+      ARCH: ${{ matrix.arch }}
+      IMAGES: build/kernels
+      LOGS: build/boot-logs
+    steps:
+    - uses: actions/checkout@v7
+    - name: Build the system emulator
+      run: |
+        sudo apt-get update
+        deps=(device-tree-compiler libfdt-dev zlib1g-dev xxd)
+        if [[ "$ARCH" == riscv64 ]]; then deps+=(opensbi); fi
+        sudo apt-get install -y "${deps[@]}"
+        ./configure --enable-stat --disable-lto
+        make -C build -j"$(nproc)" "aemu-system-$ARCH"
+    - name: Download and verify both kernel releases
+      run: |
+        for profile in min regular; do
+          tests/functional/linux-boot/fetch-cross-gcc.sh "$ARCH" "$profile" "$IMAGES"
+        done
+    - name: Mini kernel / VirtIO MMIO and checkpoint restore
+      run: |
+        python3 tests/functional/linux-boot/boot-matrix.py --arch "$ARCH" --cpu default \
+          --images "$IMAGES" --output "$LOGS" --profile min --checkpoint
+    - name: Standard kernel / VirtIO PCI and native boot images
+      run: |
+        python3 tests/functional/linux-boot/boot-matrix.py --arch "$ARCH" --cpu default \
+          --images "$IMAGES" --output "$LOGS" --profile regular --transport pci --x86-bzimage
+        if [[ "$ARCH" == loongarch64 ]]; then
+          grep -aFq 'i8042: No controller found' "$LOGS/boot-$ARCH-default-host-pci.log"
+        fi
+    - name: Save boot logs and kernel identities on failure
+      if: failure()
+      uses: actions/upload-artifact@v7
+      with:
+        name: linux-${{ matrix.arch }}-diagnostics
+        path: |
+          ${{ env.LOGS }}/*.log
+          ${{ env.IMAGES }}/boot-*/*.txt
+          ${{ env.IMAGES }}/boot-*/config
+        if-no-files-found: ignore
+
+  loongarch64:
+    name: Build / loongarch64 / ${{ matrix.compiler }} / ${{ matrix.profile }}
+    runs-on: ubuntu-22.04
+    strategy:
+      fail-fast: false
+      matrix:
+        compiler: [gcc, clang]
+        profile: [release, debug, diff, stat]
+    steps:
+    - uses: actions/checkout@v7
+    - name: Install build dependencies
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y clang device-tree-compiler libfdt-dev zlib1g-dev xxd
+    - name: Build the selected LoongArch profile
+      env:
+        CC: ${{ matrix.compiler }}
+        PROFILE: ${{ matrix.profile }}
+      run: |
+        options=()
+        targets=(emulators-loongarch64 library-loongarch64)
+        case "$PROFILE" in
+          debug|stat) options+=("--enable-$PROFILE") ;;
+          diff) targets=(aemu_ref.so) ;;
+        esac
+        ./configure "${options[@]}"
+        make -C build -j"$(nproc)" "${targets[@]}"

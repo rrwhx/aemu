@@ -1,0 +1,11 @@
+[Unit]
+Description=Verify the distribution root filesystem after startup
+DefaultDependencies=no
+After=multi-user.target
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh /aemu-distro
+StandardOutput=tty
+StandardError=inherit
+TTYPath=/dev/console

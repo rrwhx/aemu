@@ -1,0 +1,5 @@
+5c1e82317e03ee2855418a7ea4ae7d2fc5fb296c43083ef3ec471e6f2d54986e  cuda-cudart-13-5_13.5.76-1_arm64.deb
+8fd3f44220ca62461791f4f75905ae0e8a22ea2aa0dff70c69d6f8f5992cb579  cuda-cudart-dev-13-5_13.5.76-1_arm64.deb
+36e3ee06973e7aa5625d24a64ec17a14195322111dc24b5baaef0a05cd88404e  libnvidia-compute_620.70.10-1ubuntu1_arm64.deb
+cfd7bb0b27d89a15dccddb719cd163e42e1d3dba76a9507eff229306e48ba1fc  nvidia-dkms-open_620.70.10-1ubuntu1_arm64.deb
+9bef1acec029a2a65b590a974953f8e3da889162c6d9d0b9229d554e7d72286b  nvidia-firmware_620.70.10-1ubuntu1_arm64.deb

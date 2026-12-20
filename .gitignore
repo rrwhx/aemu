@@ -1,12 +1,13 @@
 /GNUmakefile
+/.ai-workspace/
 /build/
+/build_rv/
 /.cache/
 /.vscode/
 *.pyc
 .sdk
 .stgit-*
 .git-submodule-status
-.clang-format
 .gdb_history
 cscope.*
 tags

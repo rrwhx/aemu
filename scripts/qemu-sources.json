@@ -1,0 +1,164 @@
+{
+  "revision": "20c0565dea3cafee2ac9f1e9e28b4ee2b1df7746",
+  "files": {
+    "fpu/softfloat-parts-addsub.c.inc": {
+      "upstream": "fpu/softfloat-parts-addsub.c.inc",
+      "sha256": "66390e29c42a1b4e0292be0dd37036a4620b9298d444c8de30523af590a2c708"
+    },
+    "fpu/softfloat-parts.c.inc": {
+      "upstream": "fpu/softfloat-parts.c.inc",
+      "sha256": "1adbd1359957a341e04e4c384806d2c3526374a7a1e50cf34e26b51ccc428d75",
+      "local_sha256": "91e8c2854df17fc8f13dc182fea83335f6e7154dfae56b84bef9f779c5d72d67"
+    },
+    "fpu/softfloat-specialize.c.inc": {
+      "upstream": "fpu/softfloat-specialize.c.inc",
+      "sha256": "a491e2bdc98186b65263c1363092846be696a0eb8f7a39fc013f76ff007e22d5"
+    },
+    "fpu/softfloat.c": {
+      "upstream": "fpu/softfloat.c",
+      "sha256": "dad0efe773ca6b866854f2cd514cb5fa3352269a308fe1e1bdd4e5c94aadd74c"
+    },
+    "include/exec/memop.h": {
+      "upstream": "include/exec/memop.h",
+      "sha256": "b8852c91479cd50307c1993049590233d3889ed46a031d19d4cb140447496432"
+    },
+    "include/exec/memopidx.h": {
+      "upstream": "include/exec/memopidx.h",
+      "sha256": "a1cc840ff85e0bf59aaeb16e68e7a1f3dac8b0df38e205250e175c013c01b3aa"
+    },
+    "include/fpu/softfloat-helpers.h": {
+      "upstream": "include/fpu/softfloat-helpers.h",
+      "sha256": "edb667bda6804dab6f08cd875e79378f22f89cfa8d740d1cb3f19072a0179dfe"
+    },
+    "include/fpu/softfloat-macros.h": {
+      "upstream": "include/fpu/softfloat-macros.h",
+      "sha256": "a009b2af448ba3665dba375a7b3d7331923675d35996628bba0b754222872bc0"
+    },
+    "include/fpu/softfloat-parts.h": {
+      "upstream": "include/fpu/softfloat-parts.h",
+      "sha256": "17909f0f3673cc2dc13486400094ed07cc7ab9751078e58a4b0f0bf4fb4ddb00"
+    },
+    "include/fpu/softfloat-types.h": {
+      "upstream": "include/fpu/softfloat-types.h",
+      "sha256": "11b058c8da54c783e46bb97f32c49f7a6eb9f117385d78713835ff67dcf77b91"
+    },
+    "include/fpu/softfloat.h": {
+      "upstream": "include/fpu/softfloat.h",
+      "sha256": "2c3d34acd328891dc33f1912729dbbfef96e8dbd3b7550ccb1ca9b8362fb2d54",
+      "local_sha256": "a0e8128a501b1b6f52e1f6c2b25bf0144f9a041b37d2ff7b6947f2c6ef2f270d"
+    },
+    "include/hw/core/registerfields.h": {
+      "upstream": "include/hw/core/registerfields.h",
+      "sha256": "8445e8cbe1cafe18b39cd8633e284d58d666a59b448bb2530359861ef2843f73"
+    },
+    "include/qemu/atomic.h": {
+      "upstream": "include/qemu/atomic.h",
+      "sha256": "899788e917bc6855479128a7d319786789446fdbb7cb85b2209124857358e968"
+    },
+    "include/qemu/bitops.h": {
+      "upstream": "include/qemu/bitops.h",
+      "sha256": "66b19aa21fd459f1e11f851731ea12b9416be92137242921048546260a6ae93b"
+    },
+    "include/qemu/compiler.h": {
+      "upstream": "include/qemu/compiler.h",
+      "sha256": "c159c4d799559a4e99a71329a153b1eefb76067d8be82c57388bd0651da19430"
+    },
+    "include/qemu/host-utils.h": {
+      "upstream": "include/qemu/host-utils.h",
+      "sha256": "4825fcd1049d64703ed3965521241379e69dccd79d8609620de042e183302808"
+    },
+    "include/qemu/int128.h": {
+      "upstream": "include/qemu/int128.h",
+      "sha256": "86eccb941fa7f78aff47877818233ba875d18589b3bfcdf50aaad6966b264f92"
+    },
+    "include/qemu/queue.h": {
+      "upstream": "include/qemu/queue.h",
+      "sha256": "7e9b631e83757ac14f0bc251860eeba82540ac1ac72d2d959681a00a50248f67"
+    },
+    "include/qemu/xxhash.h": {
+      "upstream": "include/qemu/xxhash.h",
+      "sha256": "9ab02f6d7577affa5dfc4d49b85608c6e1ba7199ffa1c860a366e0d1a1ae2333"
+    },
+    "include/tcg/debug-assert.h": {
+      "upstream": "include/tcg/debug-assert.h",
+      "sha256": "2396718c09e8d05c84a74f4e098817e24cc1495bf855b61d3becaa835f8694b0"
+    },
+    "include/tcg/tcg-gvec-desc.h": {
+      "upstream": "include/tcg/tcg-gvec-desc.h",
+      "sha256": "2e9030acf7155461b1a66d004ade270164b84d4b5f0a87852816ed5b623c8030"
+    },
+    "scripts/decodetree.py": {
+      "upstream": "scripts/decodetree.py",
+      "sha256": "99c1868fc295af392006fc902bbac3d4f7392ffbccfda300bab050588ae4c51f"
+    },
+    "target/arm/COPYING.LIB": {
+      "upstream": "COPYING.LIB",
+      "sha256": "31c90ce76b6f5aab90a205851e71d5c27e31c0aa3d7017a4383b98a6fe3f1faa"
+    },
+    "target/arm/a64.decode": {
+      "upstream": "target/arm/tcg/a64.decode",
+      "sha256": "752c95108544a4a4582efa318b1aae0418ad16aeb2f27cb9877c4849501013fc"
+    },
+    "target/arm/sme-fa64.decode": {
+      "upstream": "target/arm/tcg/sme-fa64.decode",
+      "sha256": "729dae215ad921fcd2d941d68998cc56a6915a0327ccb19fb40dd97b33d42524"
+    },
+    "target/loongarch/cpu-csr.h": {
+      "upstream": "target/loongarch/cpu-csr.h",
+      "sha256": "3e505dadbe3b39aea9293d7ab66b4a5c1440499d38bf8c51debc3277df859026"
+    },
+    "target/loongarch/insns.decode": {
+      "upstream": "target/loongarch/insns.decode",
+      "sha256": "993c4bcf6bd9560efcaf39c8b50f1bc9147949639540bb3377cb9ac0d2a9ee21"
+    },
+    "target/loongarch/interp/vec_helper.c": {
+      "upstream": "target/loongarch/tcg/vec_helper.c",
+      "sha256": "82cf9cf077dd93364a8b270e356ce0280f3a923dadb7dcbcf4733c1af0d20842"
+    },
+    "target/loongarch/vec.h": {
+      "upstream": "target/loongarch/vec.h",
+      "sha256": "adf4fd8f8754df81c9f7abd2ffadb064d812c9e6579784452bf79bf9eb284fdb"
+    },
+    "target/riscv/cpu-param.h": {
+      "upstream": "target/riscv/cpu-param.h",
+      "sha256": "c37bc9ce53618fac6571bcaa3f12225189b8fc0602cba854b401fe0c846dcbd9"
+    },
+    "target/riscv/cpu_user.h": {
+      "upstream": "target/riscv/cpu_user.h",
+      "sha256": "f78596a0479b1ab7355bacc645c61bd663840447f95d7893a7c358e12e1b5780"
+    },
+    "target/riscv/insn16.decode": {
+      "upstream": "target/riscv/insn16.decode",
+      "sha256": "3758b277c8cb8a27bcfdfb38dd5b996bce9d71c2b64473643596a4c17a20ef2c"
+    },
+    "target/riscv/insn32.decode": {
+      "upstream": "target/riscv/insn32.decode",
+      "sha256": "840ec61f1d9b61514e25878c1101e34243fdf779ec8a096ac4425e7bafaceb04"
+    },
+    "target/riscv/instmap.h": {
+      "upstream": "target/riscv/instmap.h",
+      "sha256": "03e1004f42f512749cb4da40ff74b7379e4c66e9839aed567866446a0badf3b3"
+    },
+    "target/riscv/interp/fpu_helper.c": {
+      "upstream": "target/riscv/tcg/fpu_helper.c",
+      "sha256": "db046c5493faa20ad788e4e7881c2dbb7cf33d423f1e5d9184ab58de6b8d3011",
+      "local_sha256": "2a69d383238d677f0b0c76fd7f744da3998c823a6df99c289ad7e3dae06bc4af"
+    },
+    "target/riscv/interp/vector_internals.c": {
+      "upstream": "target/riscv/tcg/vector_internals.c",
+      "sha256": "d8e4d3f45def876bbf2954b2ac1f69ebf98ffea1d12aca7b3c39b80e90b770e8"
+    },
+    "target/riscv/interp/vector_internals.h": {
+      "upstream": "target/riscv/tcg/vector_internals.h",
+      "sha256": "c2d0d78ffffc9e12ba7f6336e91587fe3242cb0eee52ccad86888d38f8658e99"
+    },
+    "util/host-utils.c": {
+      "upstream": "util/host-utils.c",
+      "sha256": "43f80ceeb6461242925b7914a9bddc68ccf9e31be1cf0d6044330888696a41ea"
+    },
+    "util/int128.c": {
+      "upstream": "util/int128.c",
+      "sha256": "7b16e1300ef2175be062cb51b93559d5e5c8c23c4ff8128edc351aa53de805c1"
+    }
+  }
+}

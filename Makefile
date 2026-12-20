@@ -1,137 +1,65 @@
-TARGET_CPU ?= loongarch64
+.DEFAULT_GOAL := all
+# All compilation and link rules are explicit.
+MAKEFLAGS += -r
+BUILD_DIR ?= build
+abs_build_dir := $(abspath $(BUILD_DIR))
+ifeq ($(filter-out / $(CURDIR),$(abs_build_dir)),)
+$(error Use a separate build directory)
+endif
+architectures := $(basename $(notdir $(wildcard configs/targets/*.mak)))
+maintenance := $(if $(MAKECMDGOALS),$(if $(filter-out clean clean-% distclean help,$(MAKECMDGOALS)),,1))
 
-ifeq ($(TARGET_CPU),loongarch64)
-TARGET_ABBR := la
-TARGET_MACRO := -DTARGET_LOONGARCH64
+# configure also uses this graph to check a candidate configuration.
+ifeq ($(maintenance),)
+CONFIG_HOST := $(abs_build_dir)/config-host.mak
+ifeq ($(wildcard $(CONFIG_HOST)),)
+$(error Run ./configure first, or run $(CURDIR)/configure from your build directory)
+endif
+include $(CONFIG_HOST)
+ifeq ($(PROBE_OUTPUT),)
+$(CONFIG_HOST): configure configs/probes.mak configs/configure.mak configs/build.mak
+	@echo 'Build settings changed, running config.status'
+	@"$(dir $(CONFIG_HOST))config.status"
 else
-$(error Unsupported TARGET_CPU $(TARGET_CPU))
+include configs/probes.mak
+endif
 endif
 
-BUILD_DIR := build
-
-CC=gcc
-OPT_FLAG = -O2 -flto=auto
-ifeq (${DEBUG},1)
-	OPT_FLAG = -Og
+ifneq ($(filter command line,$(origin TARGET_CPU) $(origin DIFF)),)
+$(error Use make aemu-ARCH, aemu-system-ARCH or aemu_ref.so)
 endif
-# CFLAGS ?= -g -O3 -flto=auto -march=native -mtune=native -MMD -MP -I. -Iinclude -DCONFIG_INT128
-CFLAGS ?= -g ${OPT_FLAG} -MMD -MP -I. -Iinclude -I${TARGET_CPU} -Idevice -I$(BUILD_DIR) -Wall -Werror $(TARGET_MACRO)
-LDFLAGS ?= -lm -lrt -rdynamic ${OPT_FLAG}
-ifeq (${GDB},1)
-	CFLAGS += -DCONFIG_GDB
-	GDB_SOURCES := gdbserver.c
+ifeq ($(GDB),1)
+$(error GDB=1 has been removed)
+endif
+ifeq ($(CLI),1)
+$(error Use -monitor stdio at runtime in place of CLI=1)
+endif
+ifeq ($(COSIM),1)
+$(error Build aemu_ref.so and select DIFF_MODE_COSIM at initialization)
 endif
 
-ifeq (${CLI},1)
-	CFLAGS += -DCONFIG_CLI
-endif
+.PHONY: all emulators libraries clean
+all: emulators libraries
+emulators: $(addprefix emulators-,$(architectures))
+libraries: $(addprefix library-,$(architectures))
+clean: clean-common clean-plugins $(addprefix clean-,$(architectures))
 
-ifeq (${DIFF},1)
-	CFLAGS += -DCONFIG_DIFF -fPIC
-endif
+build_path = $(patsubst $(CURDIR)/%,%,$(abspath $(1)))
+build_prefix := $(call build_path,$(abs_build_dir))/
+common_objdir := $(build_prefix)obj/common
 
-ifeq (${COSIM},1)
-	CFLAGS += -DCONFIG_DIFF -DCONFIG_COSIM -fPIC
-endif
+include configs/build.mak
+include hw/Makefile.inc
+include accel/interp/Makefile.inc
+include contrib/plugins/Makefile.inc
+include cuda/Makefile.inc
+include tests/Makefile.inc
+include configs/configure.mak
 
-ifeq (${PERF},1)
-	CFLAGS += -DCONFIG_PERF
-endif
-
-ifeq (${CORE},)
-	CFLAGS += -D__CORE__=la464
-else
-	CFLAGS += -D__CORE__=$(CORE)
-endif
-
-ifeq (${PLUGIN},1)
-	LDFLAGS += -ldl
-	CFLAGS += -DCONFIG_PLUGIN
-endif
-
-arch := $(shell gcc -dumpmachine)
-ifeq ($(arch),loongarch64-linux-gnu)
-   LDFLAGS+=-Wl,-Tlink_script/loongarch64.lds
-endif
-ifeq ($(filter 1,$(DIFF) $(COSIM)),1)
-	LDFLAGS += -shared -fPIC -Wl,--no-undefined
-endif
-
-SRC_DIRS := ./
-
-TARGET_COMMON_SOURCE := $(addprefix ${TARGET_CPU}/, cpu.c fpu_helper.c interpreter.c vec_helper.c lbt_helper.c)
-USER_KERNEL_COMMON_SOURCES := ${TARGET_COMMON_SOURCE} ${GDB_SOURCES} host-utils.c  int128.c main.c softfloat.c tcg-runtime-gvec.c checkpoint.c
-
-ifeq (${CLI},1)
-	USER_KERNEL_COMMON_SOURCES += debug_cli.c
-endif
-
-USER_SOURCES := ${USER_KERNEL_COMMON_SOURCES} syscall.c
-USER_OBJS := $(addprefix $(BUILD_DIR)/, $(patsubst %.c,%_user.o,$(USER_SOURCES)))
-USER_DEPS := $(USER_OBJS:.o=.d)
-
-DEVICE_SOURCES := $(wildcard device/*.c)
-
-KERNEL_SOURCES := ${USER_KERNEL_COMMON_SOURCES} ${DEVICE_SOURCES} ${TARGET_CPU}/tlb_helper.c ${TARGET_CPU}/cpu_helper.c  fifo.c
-KERNEL_OBJS := $(addprefix $(BUILD_DIR)/, $(patsubst %.c,%_kernel.o,$(KERNEL_SOURCES)))
-KERNEL_DEPS := $(KERNEL_OBJS:.o=.d)
-
-DIFF_SOURCES := $(KERNEL_SOURCES) difftest.c
-DIFF_OBJS := $(addprefix $(BUILD_DIR)/, $(patsubst %.c,%_diff.o,$(DIFF_SOURCES)))
-DIFF_DEPS := $(DIFF_OBJS:.o=.d)
-
-$(info $$USER_SOURCES is [${USER_SOURCES}])
-$(info $$USER_OBJS is [${USER_OBJS}])
-$(info $$USER_DEPS is [${USER_DEPS}])
-
-$(info $$KERNEL_SOURCES is [${KERNEL_SOURCES}])
-$(info $$KERNEL_OBJS is [${KERNEL_OBJS}])
-$(info $$KERNEL_DEPS is [${KERNEL_DEPS}])
-
-$(info $$DIFF_SOURCES is [${DIFF_SOURCES}])
-$(info $$DIFF_OBJS is [${DIFF_OBJS}])
-$(info $$DIFF_DEPS is [${DIFF_DEPS}])
-
-ifeq ($(filter 1,$(DIFF) $(COSIM)),1)
-	TARGETS = $(BUILD_DIR)/$(TARGET_ABBR)_emu_ref.so
-else
-	TARGETS = $(BUILD_DIR)/$(TARGET_ABBR)_emu_user $(BUILD_DIR)/$(TARGET_ABBR)_emu_kernel
-endif
-
-all: $(TARGETS)
-	make -C plugins -j
-
-${USER_OBJS} ${KERNEL_OBJS} ${DIFF_OBJS} : $(BUILD_DIR)/trans_la.c.inc
-
-$(BUILD_DIR)/trans_la.c.inc: ${TARGET_CPU}/insns.decode
-	@mkdir -p $(BUILD_DIR)
-	python3 ./scripts/decodetree.py ${TARGET_CPU}/insns.decode -o $(BUILD_DIR)/decode-insns.c.inc
-	python3 ./scripts/emu_cpu_put_ic.py $(BUILD_DIR)/decode-insns.c.inc > $(BUILD_DIR)/trans_la.c.inc
-
-$(BUILD_DIR)/$(TARGET_ABBR)_emu_user : ${USER_OBJS}
-	$(CC) $(USER_OBJS) -o $@ $(LDFLAGS)
-
-$(BUILD_DIR)/%_user.o : %.c
-	@mkdir -p $(dir $@)
-	$(CC) $(CFLAGS) -DCONFIG_USER_ONLY=1 -c -o $@ $<
-
-$(BUILD_DIR)/$(TARGET_ABBR)_emu_kernel : ${KERNEL_OBJS}
-	$(CC) $(KERNEL_OBJS) -o $@ $(LDFLAGS)
-
-$(BUILD_DIR)/%_kernel.o : %.c
-	@mkdir -p $(dir $@)
-	$(CC) $(CFLAGS) -c -o $@ $<
-
-$(BUILD_DIR)/$(TARGET_ABBR)_emu_ref.so : ${DIFF_OBJS}
-	$(CC) $(DIFF_OBJS) -o $@ $(LDFLAGS)
-
-$(BUILD_DIR)/%_diff.o : %.c
-	@mkdir -p $(dir $@)
-	$(CC) $(CFLAGS) -c -o $@ $<
-
-clean:
-	rm -rf $(BUILD_DIR) $(BUILD_DIR)/trans_la.c.inc
-
-.EXTRA_PREREQS = Makefile
--include $(USER_DEPS)
--include $(KERNEL_DEPS)
+# Normalize absolute and relative artifact goals to the same build node.
+plugin_file_patterns := $(addprefix $(abs_build_dir)/,plugins/% obj/plugins/%)
+artifact_path = $(if $(filter $(plugin_file_patterns),$(abspath $(1))),$(abspath $(1)),$(call build_path,$(1)))
+artifact_goals := $(foreach goal,$(MAKECMDGOALS),$(if $(filter $(addprefix $(abs_build_dir)/,\
+    aemu-% libaemu-user-%.so libaemu-system-%.so libaemu-cuda.so aemu_ref.so obj/% plugins/% cuda/%),$(abspath $(goal))),$(goal)))
+$(foreach goal,$(artifact_goals),$(if $(filter-out $(call artifact_path,$(goal)),$(goal)),\
+    $(eval $(goal): $(call artifact_path,$(goal)))))

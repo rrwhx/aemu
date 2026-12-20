@@ -1,0 +1,399 @@
+.version 8.7
+.target sm_100a
+.address_size 64
+
+.visible .entry vecadd(
+    .param .u64 out,
+    .param .u64 a,
+    .param .u64 b,
+    .param .u32 n
+)
+{
+    .reg .pred %p;
+    .reg .b32 %r<6>;
+    .reg .b64 %rd<8>;
+    .reg .f32 %f<3>;
+
+    mov.u32 %r0, %ctaid.x;
+    mov.u32 %r1, %ntid.x;
+    mov.u32 %r2, %tid.x;
+    mad.lo.u32 %r3, %r0, %r1, %r2;
+    ld.param.u32 %r4, [n];
+    setp.ge.u32 %p, %r3, %r4;
+    @%p bra DONE;
+
+    ld.param.u64 %rd0, [a];
+    ld.param.u64 %rd1, [b];
+    ld.param.u64 %rd2, [out];
+    mul.wide.u32 %rd3, %r3, 4;
+    add.u64 %rd4, %rd0, %rd3;
+    add.u64 %rd5, %rd1, %rd3;
+    add.u64 %rd6, %rd2, %rd3;
+    ld.global.f32 %f0, [%rd4];
+    ld.global.f32 %f1, [%rd5];
+    add.rn.f32 %f2, %f0, %f1;
+    st.global.f32 [%rd6], %f2;
+DONE:
+    ret;
+}
+
+
+.visible .entry saxpy(
+    .param .u64 out,
+    .param .u64 a,
+    .param .u64 b,
+    .param .u32 n
+)
+{
+    .reg .pred %p;
+    .reg .b32 %r<6>;
+    .reg .b64 %rd<8>;
+    .reg .f32 %f<3>;
+
+    mov.u32 %r0, %ctaid.x;
+    mov.u32 %r1, %ntid.x;
+    mov.u32 %r2, %tid.x;
+    mad.lo.u32 %r3, %r0, %r1, %r2;
+    ld.param.u32 %r4, [n];
+    setp.ge.u32 %p, %r3, %r4;
+    @%p bra DONE;
+
+    ld.param.u64 %rd0, [a];
+    ld.param.u64 %rd1, [b];
+    ld.param.u64 %rd2, [out];
+    mul.wide.u32 %rd3, %r3, 4;
+    add.u64 %rd4, %rd0, %rd3;
+    add.u64 %rd5, %rd1, %rd3;
+    add.u64 %rd6, %rd2, %rd3;
+    ld.global.f32 %f0, [%rd4];
+    ld.global.f32 %f1, [%rd5];
+    fma.rn.f32 %f2, %f0, 0f40000000, %f1;
+    st.global.f32 [%rd6], %f2;
+DONE:
+    ret;
+}
+
+.visible .entry histogram(.param .u64 counters)
+{
+    .reg .b32 %r<5>;
+    .reg .b64 %d<2>;
+    ld.param.u64 %d0,[counters];
+    mov.u32 %r0,%tid.x;
+    and.b32 %r1,%r0,7;
+    mad.wide.u32 %d1,%r1,4,%d0;
+    atom.global.add.u32 %r2,[%d1],1;
+    ret;
+}
+
+.visible .entry reduce(.param .u64 dst, .param .u64 src)
+.reqntid 64, 1, 1
+{
+    .shared .align 4 .b32 partial[2];
+    .reg .u32 %r<8>;
+    .reg .u64 %d<6>;
+    .reg .pred %p, %q;
+    mov.u32 %r0, %tid.x;
+    mov.u32 %r1, %ctaid.x;
+    mad.lo.u32 %r2, %r1, 64, %r0;
+    ld.param.u64 %d0,[src];
+    mad.wide.u32 %d1,%r2,4,%d0;
+    ld.global.u32 %r3,[%d1];
+    mov.u32 %r4, 16;
+again:
+    shfl.sync.down.b32 %r5,%r3,%r4,31,0xffffffff;
+    add.u32 %r3,%r3,%r5;
+    shr.u32 %r4,%r4,1;
+    setp.ne.u32 %p,%r4,0;
+    @%p bra again;
+    and.b32 %r6,%r0,31;
+    setp.eq.u32 %p,%r6,0;
+    shr.u32 %r6,%r0,5;
+    shl.b32 %r6,%r6,2;
+    mov.u32 %r7,partial;
+    add.u32 %r6,%r6,%r7;
+    @%p st.shared.b32 [%r6],%r3;
+    bar.sync 0;
+    setp.ne.u32 %q,%r0,0;
+    @%q bra done;
+    ld.shared.b32 %r5,[partial];
+    ld.shared.b32 %r6,[partial+4];
+    add.u32 %r7,%r5,%r6;
+    ld.param.u64 %d2,[dst];
+    mad.wide.u32 %d3,%r1,4,%d2;
+    st.global.u32 [%d3],%r7;
+done:
+    ret;
+}
+
+// One warp. Inputs and output use the PTX m16n8k16 fragment layout.
+.visible .entry half_tile(.param .u64 out,.param .u64 a,.param .u64 b)
+.reqntid 32,1,1
+{
+    .reg .u64 %p<6>;
+    .reg .b32 %r<7>;
+    .reg .f32 %d<5>;
+    mov.u32 %r0,%tid.x;
+    ld.param.u64 %p0,[a];
+    ld.param.u64 %p1,[b];
+    ld.param.u64 %p2,[out];
+    mad.wide.u32 %p3,%r0,16,%p0;
+    mad.wide.u32 %p4,%r0,8,%p1;
+    mad.wide.u32 %p5,%r0,16,%p2;
+    ld.global.v4.u32 {%r1,%r2,%r3,%r4},[%p3];
+    ld.global.v2.u32 {%r5,%r6},[%p4];
+    mov.f32 %d4,0f00000000;
+    mma.sync.aligned.m16n8k16.row.col.f32.f16.f16.f32
+        {%d0,%d1,%d2,%d3}, {%r1,%r2,%r3,%r4}, {%r5,%r6}, {%d4,%d4,%d4,%d4};
+    st.global.v4.f32 [%p5],{%d0,%d1,%d2,%d3};
+    ret;
+}
+
+// Each lane contributes one word to each of four 8x8 half-word matrices.
+// The row addresses for ldmatrix come from four disjoint sets of eight lanes.
+.visible .entry collect(.param .u64 out, .param .u64 in)
+.reqntid 32,1,1
+{
+    .shared .align 16 .b32 tile[128];
+    .reg .u64 %p<4>;
+    .reg .b32 %r<12>;
+    mov.u32 %r0, %tid.x;
+    ld.param.u64 %p0, [in];
+    ld.param.u64 %p1, [out];
+    mad.wide.u32 %p2, %r0, 4, %p0;
+    mad.wide.u32 %p3, %r0, 16, %p1;
+    mov.u32 %r1, tile;
+    mad.lo.u32 %r2, %r0, 4, %r1;
+    mad.lo.u32 %r3, %r0, 16, %r1;
+    cp.async.ca.shared.global [%r2], [%p2], 4;
+    cp.async.ca.shared.global [%r2+128], [%p2+128], 4;
+    cp.async.ca.shared.global [%r2+256], [%p2+256], 4;
+    cp.async.ca.shared.global [%r2+384], [%p2+384], 4;
+    cp.async.commit_group;
+    cp.async.wait_group 0;
+    bar.sync 0;
+    ldmatrix.sync.aligned.m8n8.x4.shared.b16 {%r4,%r5,%r6,%r7}, [%r3];
+    redux.sync.add.u32 %r8, %r4, 0xffffffff;
+    redux.sync.and.b32 %r9, %r5, 0xffffffff;
+    redux.sync.max.s32 %r10, %r6, 0xffffffff;
+    redux.sync.xor.b32 %r11, %r7, 0xffffffff;
+    st.global.v4.b32 [%p3], {%r4,%r5,%r6,%r7};
+    st.global.v4.b32 [%p3+512], {%r8,%r9,%r10,%r11};
+    ret;
+}
+
+// Return both old values as well as the CAS result stored in global memory.
+.visible .entry exchange(.param .u64 out)
+.reqntid 32,1,1
+{
+    .reg .b32 %r<7>;
+    .reg .u64 %p<2>;
+    mov.u32 %r0, %tid.x;
+    ld.param.u64 %p0, [out];
+    mad.wide.u32 %p1, %r0, 4, %p0;
+    xor.b32 %r1, %r0, 1;
+    and.b32 %r2, %r0, 1;
+    add.u32 %r3, %r2, %r0;
+    atom.global.exch.b32 %r4, [%p1], %r0;
+    atom.global.cas.b32 %r5, [%p1], %r3, %r1;
+    st.global.u32 [%p1+128], %r4;
+    st.global.u32 [%p1+256], %r5;
+    ret;
+}
+
+// Two CTAs exchange data through distributed shared memory. Each result uses
+// one local value and one quarter of the peer value. Bound the negative
+// result with an immediate floating-point maximum.
+.visible .entry peers(.param .u64 out, .param .u64 in)
+.reqntid 32,1,1
+{
+    .shared .align 16 .b32 tile[32];
+    .reg .u64 %p<4>;
+    .reg .u32 %r<9>;
+    .reg .f32 %f<5>;
+    mov.u32 %r0,%tid.x;
+    mov.u32 %r1,%cluster_ctarank;
+    mov.u32 %r2,%ctaid.x;
+    mad.lo.u32 %r3,%r2,32,%r0;
+    ld.param.u64 %p0,[in];
+    ld.param.u64 %p1,[out];
+    mad.wide.u32 %p2,%r3,4,%p0;
+    mad.wide.u32 %p3,%r3,4,%p1;
+    ld.global.f32 %f0,[%p2];
+    mov.u32 %r4,tile;
+    mad.lo.u32 %r5,%r0,4,%r4;
+    st.shared.b32 [%r5],%f0;
+    xor.b32 %r6,%r1,1;
+    mapa.shared::cluster.u32 %r7,%r5,%r6;
+    barrier.cluster.arrive;
+    barrier.cluster.wait;
+    ld.shared::cluster.f32 %f1,[%r7];
+    add.rn.f32 %f2,%f0,0f3f800000;
+    fma.rn.f32 %f3,%f1,0f3e800000,%f2;
+    neg.f32 %f4,%f3;
+    max.f32 %f4,%f4,0fc3000000;
+    st.global.f32 [%p3],%f4;
+    barrier.cluster.arrive;
+    barrier.cluster.wait;
+    ret;
+}
+
+.const .align 4 .u32 bias[4] = {7, 13, 23, 37};
+
+.visible .entry private_words(.param .u64 out)
+.reqntid 32,1,1
+{
+    .local .align 4 .b32 frame[4];
+    .reg .u32 %r<13>;
+    .reg .u64 %p<2>;
+    mov.u32 %r0,%tid.x;
+    and.b32 %r1,%r0,3;
+    shl.b32 %r2,%r1,2;
+    mov.u32 %r8,bias;
+    add.u32 %r9,%r8,%r2;
+    ld.const.u32 %r3,[%r9];
+    add.u32 %r4,%r0,%r3;
+    mov.u32 %r5,frame;
+    add.u32 %r6,%r5,%r2;
+    st.local.u32 [%r6],%r4;
+    xor.b32 %r10,%r6,4;
+    st.local.u32 [%r10],%r0;
+    and.b32 %r11,%r0,4;
+    xor.b32 %r12,%r6,%r11;
+    bar.sync 0;
+    ld.local.u32 %r7,[%r12];
+    ld.param.u64 %p0,[out];
+    mad.wide.u32 %p1,%r0,4,%p0;
+    st.global.u32 [%p1],%r7;
+    ret;
+}
+
+// ptxas lowers division by a runtime stride to a reciprocal estimate,
+// IMAD.HI with a register-pair addend and quotient corrections.
+.visible .entry strides(.param .u64 out, .param .u64 indices, .param .u64 widths)
+.reqntid 32,1,1
+{
+    .reg .u64 %p<6>;
+    .reg .u32 %r<5>;
+    mov.u32 %r0,%tid.x;
+    ld.param.u64 %p0,[indices];
+    ld.param.u64 %p1,[widths];
+    ld.param.u64 %p2,[out];
+    mad.wide.u32 %p3,%r0,4,%p0;
+    mad.wide.u32 %p4,%r0,4,%p1;
+    mad.wide.u32 %p5,%r0,4,%p2;
+    ld.global.u32 %r1,[%p3];
+    ld.global.u32 %r2,[%p4];
+    div.u32 %r3,%r1,%r2;
+    rem.u32 %r4,%r1,%r2;
+    st.global.u32 [%p5],%r3;
+    st.global.u32 [%p5+128],%r4;
+    ret;
+}
+
+// Store four non-symmetric tiles transposed. Load both orientations and
+// transpose a register fragment separately to check all three operations.
+.visible .entry transpose_tile(.param .u64 out, .param .u64 in)
+.reqntid 32,1,1
+{
+    .shared .align 16 .b32 tile[128];
+    .reg .u64 %p<4>;
+    .reg .b32 %r<16>;
+    mov.u32 %r0, %tid.x;
+    ld.param.u64 %p0, [in];
+    ld.param.u64 %p1, [out];
+    mad.wide.u32 %p2, %r0, 16, %p0;
+    mad.wide.u32 %p3, %r0, 16, %p1;
+    ld.global.v4.b32 {%r4,%r5,%r6,%r7}, [%p2];
+    mov.u32 %r1, tile;
+    mad.lo.u32 %r2, %r0, 16, %r1;
+    stmatrix.sync.aligned.m8n8.x4.trans.shared.b16 [%r2], {%r4,%r5,%r6,%r7};
+    bar.sync 0;
+    ldmatrix.sync.aligned.m8n8.x4.shared.b16 {%r8,%r9,%r10,%r11}, [%r2];
+    ldmatrix.sync.aligned.m8n8.x4.trans.shared.b16 {%r12,%r13,%r14,%r15}, [%r2];
+    movmatrix.sync.aligned.m8n8.trans.b16 %r3, %r4;
+    st.global.v4.b32 [%p3], {%r8,%r9,%r10,%r11};
+    st.global.v4.b32 [%p3+512], {%r12,%r13,%r14,%r15};
+    st.global.b32 [%p3+1024], %r3;
+    ret;
+}
+
+// Two warps use independent named barriers, so the second reduction can
+// finish before the first warp reads its result.
+.visible .entry named_barriers(.param .u64 out)
+.reqntid 64,1,1
+{
+    .reg .b32 %r<7>;
+    .reg .pred %p<4>;
+    .reg .u64 %d<3>;
+    ld.param.u64 %d0, [out];
+    mov.u32 %r0, %tid.x;
+    shr.u32 %r1, %r0, 5;
+    setp.lt.u32 %p0, %r0, 32;
+    bar.red.and.pred %p1, %r1, 32, %p0;
+    selp.u32 %r2, 1, 0, %p1;
+    bar.red.or.pred %p2, %r1, 32, %p0;
+    selp.u32 %r3, 1, 0, %p2;
+    setp.lt.u32 %p3, %r0, 49;
+    bar.red.popc.u32 %r4, %r1, 32, %p3;
+    mad.wide.u32 %d1, %r0, 4, %d0;
+    st.global.u32 [%d1], %r2;
+    st.global.u32 [%d1+256], %r3;
+    st.global.u32 [%d1+512], %r4;
+    ret;
+}
+
+// One warp checks the K=8 TF32 layout and both signedness combinations
+// of the integer matrix instruction. The final dot product saturates.
+.visible .entry mixed_tile(.param .u64 out, .param .u64 a, .param .u64 b)
+.reqntid 32,1,1
+{
+    .reg .u64 %p<6>;
+    .reg .b32 %r<13>;
+    mov.u32 %r0, %tid.x;
+    ld.param.u64 %p0, [a];
+    ld.param.u64 %p1, [b];
+    ld.param.u64 %p2, [out];
+    mad.wide.u32 %p3, %r0, 16, %p0;
+    mad.wide.u32 %p4, %r0, 8, %p1;
+    mad.wide.u32 %p5, %r0, 16, %p2;
+    ld.global.v4.b32 {%r1,%r2,%r3,%r4}, [%p3];
+    ld.global.v2.b32 {%r5,%r6}, [%p4];
+    mov.u32 %r11, 0;
+    mma.sync.aligned.m16n8k8.row.col.f32.tf32.tf32.f32
+        {%r7,%r8,%r9,%r10}, {%r1,%r2,%r3,%r4}, {%r5,%r6}, {%r11,%r11,%r11,%r11};
+    st.global.v4.b32 [%p5], {%r7,%r8,%r9,%r10};
+    mov.u32 %r1, 0xfefefefe;
+    mov.u32 %r2, 0x81818181;
+    mma.sync.aligned.m16n8k32.row.col.s32.s8.u8.s32
+        {%r7,%r8,%r9,%r10}, {%r1,%r1,%r1,%r1}, {%r2,%r2}, {%r11,%r11,%r11,%r11};
+    st.global.v4.b32 [%p5+512], {%r7,%r8,%r9,%r10};
+    mov.u32 %r12, 0x80000003;
+    mma.sync.aligned.m16n8k16.row.col.satfinite.s32.u8.s8.s32
+        {%r7,%r8,%r9,%r10}, {%r1,%r1}, {%r2}, {%r12,%r12,%r12,%r12};
+    st.global.v4.b32 [%p5+1024], {%r7,%r8,%r9,%r10};
+    ret;
+}
+
+// PTX ignore-src zero-fills the entire 16-byte destination.
+.visible .entry async_copy(.param .u64 out, .param .u64 in)
+.reqntid 32,1,1
+{
+    .shared .align 16 .b32 tile[128];
+    .reg .b64 %d<4>;
+    .reg .b32 %r<8>;
+    .reg .pred %p;
+    mov.u32 %r0, %tid.x;
+    ld.param.u64 %d0, [out];
+    ld.param.u64 %d1, [in];
+    mad.wide.u32 %d2, %r0, 16, %d0;
+    mad.wide.u32 %d3, %r0, 16, %d1;
+    setp.ge.u32 %p, %r0, 17;
+    mov.u32 %r1, tile;
+    mad.lo.u32 %r2, %r0, 16, %r1;
+    cp.async.cg.shared.global [%r2], [%d3], 16, %p;
+    cp.async.commit_group;
+    cp.async.wait_group 0;
+    ld.shared.v4.u32 {%r4,%r5,%r6,%r7}, [%r2];
+    st.global.v4.u32 [%d2], {%r4,%r5,%r6,%r7};
+    ret;
+}

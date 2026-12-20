@@ -1,0 +1,690 @@
+# SPDX-License-Identifier: LGPL-2.1-or-later
+# SVE instruction encodings from QEMU's target/arm/tcg/sve.decode.
+
+%sve_imm9  16:s6 10:3
+%sve_pg    10:3
+%sve_store_lo    21:3
+%sve_store_word  21:1 !function=sve_store_word
+%sve_shift_imm_p 22:2 5:5
+%sve_shift_imm   22:2 16:5
+%sve_narrow_imm  22:1 16:5
+%sve_index_h     22:1 19:2
+%sve_widen_index 19:2 11:1
+%sve_widen_index_d 20:1 11:1
+%sve_fp8_index   19:2 10:2
+%sve_indexed_esz 30:1 !function=sve_indexed_esz
+%sve_broadcast_type 23:2 13:2
+%sve_ext_imm 16:5 10:3
+%sve_dup_imm 22:2 16:5
+%sve_pmov_imm 22:1 17:2
+%sve_psel_rv    16:2
+%sve_psel_imm_b 22:2 19:2
+%sve_psel_imm_h 22:2 20:1
+%sve_psel_imm_s 22:2
+%sve_psel_imm_d 23:1
+%sve_luti2_h_index 22:2 12:1
+%sve_mem_pair    1:4
+%sve_mem_quad    2:3
+
+&sve_rr      rd rn esz
+&sve_rrr     rd rn rm esz
+&sve_int     rd rn rm esz pg op
+&sve_dot     rd rn rm index dbl two mixed u
+&sve_wide_arith rd rn rm esz top ntop wide u op
+&sve_mul_long rd rn rm esz top ntop index u acc sub sat
+&sve_mul_high rd rn rm esz index acc sub round
+&sve_int_mul rd rn rm esz op index
+&sve_fp      rd rn rm esz pg op index
+&sve_fpun    rd rn esz pg op zero
+&sve_precision rd rn pg src dst top odd bf zero
+&sve_fp_widen rd rn rm index bf subtract top
+&sve_fp8_mul rd rn rm half select index op
+&sve_complex rd rn rm esz pg rot index
+&sve_int_complex rd rn rm esz rot index sat
+&sve_cdot rd rn rm esz rot index
+&sve_luti rd rn rm esz index width pair
+&sve_fp_dot rd rn rm index bf
+&sve_index   rd esz rn rm imm1 imm2
+&sve_perm    rd rn rm esz op group
+&sve_predperm rd rn rm esz op
+&sve_ext     rd rn rm imm segment
+&sve_dup     rd rn imm
+&sve_dupq    rd rn esz index
+&sve_table   rd rn rm esz tables extend segment
+&sve_pack    rd rn rm pg esz op
+&sve_copy    rd rn esz pg imm shift kind zero
+&sve_satcount rd esz imm pat pg wide vector dec u
+&sve_mem     rd rn pg rm imm type
+&sve_whole   rd rn imm pred store
+&sve_cmp     rd rn pg esz rm imm op
+&sve_red     rd rn pg esz op
+&sve_while   rd rn rm esz sf u lt eq scale counter
+&sve_psel    esz rd rn rm rv imm
+&sve_pmov    rd rn esz imm to_vector
+&sve_pext    rd rn esz part pair
+&sve_last    rd rn pg esz before kind conditional
+&sve_shift   rd rn rm pg op esz imm wide reverse
+&sve_narrow rd rn imm mode round top extract
+&sve_narrow_pair rd rn imm mode round
+&sve_mac     rd rn rm pg esz op mul_dst index
+&sve_indexed rd pg rb rz esz msz extend scale base uns first store
+&sve_contig  rd rn pg rm imm msz esz nreg store
+&sve_contig_counter rd rn pg rm imm esz nreg store strided
+&sve_cvt     rd rn pg src dst uns merge to_int
+
+@sve_rr       ........ esz:2 ...... ...... rn:5 rd:5       &sve_rr
+@sve_rrr      ........ esz:2 . rm:5  ... ... rn:5 rd:5      &sve_rrr
+@sve_index    ........ esz:2 . ..... ...... ..... rd:5      &sve_index
+@sve_int_m    ........ esz:2 ...... ...... rm:5 rd:5       &sve_int rn=0 pg=%sve_pg
+@sve_fp_m     ........ esz:2 ...... ...... rm:5 rd:5       &sve_fp rn=0 pg=%sve_pg index=-1
+@sve_fp_u     ........ esz:2 . rm:5 ...... rn:5 rd:5       &sve_fp pg=-1 index=-1
+@sve_fpun     ........ esz:2 ...... ... pg:3 rn:5 rd:5    &sve_fpun
+@sve_prec     ........ .. ...... ... pg:3 rn:5 rd:5       &sve_precision
+@sve_cmp_z    ........ esz:2 . rm:5 ... pg:3 rn:5 . rd:4   &sve_cmp imm=0
+@sve_cmp_s    ........ esz:2 . imm:s5 ... pg:3 rn:5 . rd:4 &sve_cmp rm=-1
+@sve_cmp_u    ........ esz:2 . imm:7 . pg:3 rn:5 . rd:4    &sve_cmp rm=-1
+@sve_red      ........ esz:2 ...... ... pg:3 rn:5 rd:5    &sve_red
+@sve_while_p  ........ esz:2 . rm:5 .... u:1 lt:1 rn:5 . rd:3 eq:1 &sve_while sf=1 scale=1 counter=0
+@sve_while_c  ........ esz:2 . rm:5 .... u:1 lt:1 rn:5 . eq:1 rd:3 &sve_while sf=1 counter=1
+@sve_psel     ........ .. . ..... .. rn:4 . rm:4 . rd:4 &sve_psel rv=%sve_psel_rv
+@sve_last     ........ esz:2 ..... before:1 ... pg:3 rn:5 rd:5 &sve_last
+@sve_shifti_p ........ .. ... ... ... pg:3 ..... rd:5    &sve_shift rn=-1 rm=-1 esz=0 imm=%sve_shift_imm_p wide=0 reverse=0
+@sve_shifti   ........ .. ...... ...... rn:5 rd:5       &sve_shift rm=-1 pg=-1 esz=0 imm=%sve_shift_imm wide=0 reverse=0
+@sve_shift_r  ........ esz:2 ...... ... pg:3 rm:5 rd:5  &sve_shift rn=-1 imm=0
+@sve_shift_w  ........ esz:2 . rm:5 ...... rn:5 rd:5     &sve_shift pg=-1 imm=0 wide=1 reverse=0
+@sve_mac_p    ........ esz:2 . rm:5 ... pg:3 rn:5 rd:5  &sve_mac index=-1
+@sve_indexed_r ....... .. .. rz:5 ... pg:3 rb:5 rd:5    &sve_indexed base=0
+@sve_indexed_i ....... .. .. rb:5 ... pg:3 rz:5 rd:5    &sve_indexed base=1 scale=0 first=0
+@sve_indexed_z ....... .. .. rb:5 ... pg:3 rz:5 rd:5    &sve_indexed base=2 scale=0 first=0
+@sve_contig_r  ....... .... rm:5 ... pg:3 rn:5 rd:5    &sve_contig imm=0
+@sve_contig_i  ....... ..... imm:s4 ... pg:3 rn:5 rd:5  &sve_contig rm=-1
+@sve_cvt_m     ........ .. ...... ... pg:3 rn:5 rd:5  &sve_cvt merge=1
+@sve_cvt_z     ........ .. ...... ... pg:3 rn:5 rd:5  &sve_cvt merge=0
+
+# Vector length and predicate state.
+SVE_RDVL     00000100 101 11111 01010 imm:s6 rd:5
+SVE_ADDVL    00000100 011 rn:5 01010 imm:s6 rd:5 spaced=1
+SVE_ADDVL    00000100 001 rn:5 01010 imm:s6 rd:5 spaced=0
+SVE_ECOUNT   00000100 esz:2 1 inc:1 imm:4 1110 0 dec:1 pat:5 rd:5
+SVE_ECOUNT_V 00000100 esz:2 11 imm:4 1100 0 dec:1 pat:5 rd:5
+SVE_SATCOUNT 00000100 esz:2 1 wide:1 imm:4 1111 dec:1 u:1 pat:5 rd:5 &sve_satcount pg=-1 vector=0
+SVE_SATCOUNT 00000100 esz:2 10 imm:4 1100 dec:1 u:1 pat:5 rd:5     &sve_satcount pg=-1 vector=1 wide=0
+SVE_SATCOUNT 00100101 esz:2 1010 dec:1 u:1 10001 wide:1 0 pg:4 rd:5 &sve_satcount imm=0 pat=0 vector=0
+SVE_SATCOUNT 00100101 esz:2 1010 dec:1 u:1 10000 00 pg:4 rd:5      &sve_satcount imm=0 pat=0 vector=1 wide=0
+SVE_PTRUE    00100101 esz:2 01100 s:1 111000 pat:5 0 rd:4
+SVE_PTRUE_COUNTER 00100101 esz:2 1000000111100000010 rd:3
+SVE_PFALSE   00100101 0001 1000 1110 0100 0000 rd:4
+SVE_PTEST    00100101 01 010000 11 pg:4 0 rn:4 0 0000
+SVE_CNTP     00100101 esz:2 100 000 10 pg:4 0 rn:4 rd:5
+SVE_CNTP_COUNTER 00100101 esz:2 100 000 10 000 vl:1 1 rn:4 rd:5
+SVE_FIND_P   00100101 esz:2 100 001 10 pg:4 0 rn:4 rd:5 last=0
+SVE_FIND_P   00100101 esz:2 100 010 10 pg:4 0 rn:4 rd:5 last=1
+SVE_WHILE    00100101 esz:2 1 rm:5 000 sf:1 u:1 lt:1 rn:5 eq:1 rd:4 &sve_while scale=0 counter=0
+SVE_WHILE    00100101 .. 1 ..... 0101 . . ..... 1 ... . @sve_while_p
+SVE_WHILE    00100101 .. 1 ..... 0100 . . ..... 1 . ... @sve_while_c scale=1
+SVE_WHILE    00100101 .. 1 ..... 0110 . . ..... 1 . ... @sve_while_c scale=2
+SVE_WHILEPTR 00100101 esz:2 1 rm:5 001 100 rn:5 rw:1 rd:4
+SVE_PEXT     00100101 esz:2 1 00000 011100 part:2 rn:3 1 rd:4 &sve_pext pair=0
+SVE_PEXT     00100101 esz:2 1 00000 0111010 part:1 rn:3 1 rd:4 &sve_pext pair=1
+SVE_PSEL     00100101 .. 1 ..1 .. 01 .... 0 .... 0 .... @sve_psel esz=0 imm=%sve_psel_imm_b
+SVE_PSEL     00100101 .. 1 .10 .. 01 .... 0 .... 0 .... @sve_psel esz=1 imm=%sve_psel_imm_h
+SVE_PSEL     00100101 .. 1 100 .. 01 .... 0 .... 0 .... @sve_psel esz=2 imm=%sve_psel_imm_s
+SVE_PSEL     00100101 .1 1 000 .. 01 .... 0 .... 0 .... @sve_psel esz=3 imm=%sve_psel_imm_d
+SVE_CTERM    00100101 1 sf:1 1 rm:5 001000 rn:5 ne:1 0000
+SVE_PLOGIC   00100101 h:1 s:1 00 rm:4 01 pg:4 o:1 rn:4 l:1 rd:4
+SVE_PITER    00100101 01 011 000 11000 00 pg:4 0 rd:4 esz=0 next=0
+SVE_PITER    00100101 esz:2 011 001 11000 10 pg:4 0 rd:4 next=1
+SVE_PBREAK   00100101 before:1 s:1 01000001 pg:4 0 rn:4 merge:1 rd:4 rm=-1 propagate=0
+SVE_PBREAK   00100101 0 s:1 00 rm:4 11 pg:4 0 rn:4 before:1 rd:4 merge=0 propagate=1
+SVE_PBREAK   00100101 0 s:1 01100001 pg:4 0 rn:4 0 rd:4 rm=-1 merge=0 before=0 propagate=2
+SVE_SETFFR   00100101 0010 1100 1001 0000 0000 0000
+SVE_RDFFR    00100101 0001 1001 1111 0000 0000 rd:4 s=0 pg=-1
+SVE_RDFFR    00100101 0 s:1 0110001111000 pg:4 0 rd:4
+SVE_WRFFR    00100101 0010 1000 1001 000 rn:4 00000
+
+# Initialization and permutations.
+SVE_PMOV     00000101 00 101 01 0001110 rn:5 0 rd:4 &sve_pmov esz=0 imm=0 to_vector=0
+SVE_PMOV     00000101 00 101 1 imm:1 0001110 rn:5 0 rd:4 &sve_pmov esz=1 to_vector=0
+SVE_PMOV     00000101 01 101 imm:2 0001110 rn:5 0 rd:4 &sve_pmov esz=2 to_vector=0
+SVE_PMOV     00000101 1. 101 .. 0001110 rn:5 0 rd:4 &sve_pmov esz=3 imm=%sve_pmov_imm to_vector=0
+SVE_PMOV     00000101 00 101 01 1001110 0 rn:4 rd:5 &sve_pmov esz=0 imm=0 to_vector=1
+SVE_PMOV     00000101 00 101 1 imm:1 1001110 0 rn:4 rd:5 &sve_pmov esz=1 to_vector=1
+SVE_PMOV     00000101 01 101 imm:2 1001110 0 rn:4 rd:5 &sve_pmov esz=2 to_vector=1
+SVE_PMOV     00000101 1. 101 .. 1001110 0 rn:4 rd:5 &sve_pmov esz=3 imm=%sve_pmov_imm to_vector=1
+SVE_MOVPRFX  00000100 00 1 00000 101111 rn:5 rd:5
+SVE_PREFIX_P 00000100 esz:2 010 00 m:1 001 pg:3 rn:5 rd:5
+SVE_DUP_GPR  00000101 .. 1 00000 001110 ..... .....        @sve_rr
+SVE_DUP_LANE 00000101 .. 1 ..... 001000 rn:5 rd:5          &sve_dup imm=%sve_dup_imm
+SVE_DUPQ     00000101 001 index:4    1 001001 rn:5 rd:5   &sve_dupq esz=0
+SVE_DUPQ     00000101 001 index:3   10 001001 rn:5 rd:5   &sve_dupq esz=1
+SVE_DUPQ     00000101 001 index:2  100 001001 rn:5 rd:5   &sve_dupq esz=2
+SVE_DUPQ     00000101 001 index:1 1000 001001 rn:5 rd:5   &sve_dupq esz=3
+SVE_DUP_IMM  00100101 esz:2 111 00 011 sh:1 imm:s8 rd:5
+SVE_DUP_FP   00100101 esz:2 111 00 1110 imm:8 rd:5
+SVE_COPY     00000101 esz:2 100000 100 pg:3 rn:5 rd:5     &sve_copy imm=0 shift=0 kind=0 zero=0
+SVE_COPY     00000101 esz:2 101000 101 pg:3 rn:5 rd:5     &sve_copy imm=0 shift=0 kind=1 zero=0
+SVE_COPY     00000101 esz:2 01 pg:4 00 shift:1 imm:s8 rd:5 &sve_copy rn=-1 kind=2 zero=1
+SVE_COPY     00000101 esz:2 01 pg:4 01 shift:1 imm:s8 rd:5 &sve_copy rn=-1 kind=2 zero=0
+SVE_COPY     00000101 esz:2 01 pg:4 110 imm:8 rd:5        &sve_copy rn=-1 shift=0 kind=3 zero=0
+SVE_LOG_IMM  00000101 op:2 0000 dbm:13 rd:5
+SVE_INDEX    00000100 .. 1 imm2:s5 010000 imm1:s5 .....    @sve_index rn=-1 rm=-1
+SVE_INDEX    00000100 .. 1 rm:5 010010 imm1:s5 .....       @sve_index rn=-1 imm2=0
+SVE_INDEX    00000100 .. 1 imm2:s5 010001 rn:5 .....       @sve_index rm=-1 imm1=0
+SVE_INDEX    00000100 .. 1 rm:5 010011 rn:5 .....          @sve_index imm1=0 imm2=0
+SVE_SEL      00000101 esz:2 1 rm:5 11 pg:4 rn:5 rd:5
+SVE_REV      00000101 .. 1 11000 001110 ..... .....        @sve_rr
+SVE_PERM     00000101 esz:2 1 rm:5 011 op:3 rn:5 rd:5     &sve_perm group=0
+SVE_PERM     00000101 10 1 rm:5 000 0 op:2 rn:5 rd:5     &sve_perm esz=4 group=0
+SVE_PERM     00000101 10 1 rm:5 000 110 rn:5 rd:5        &sve_perm esz=4 op=4 group=0
+SVE_PERM     00000101 10 1 rm:5 000 111 rn:5 rd:5        &sve_perm esz=4 op=5 group=0
+SVE_PERM     01000100 esz:2 0 rm:5 111 0 op:2 rn:5 rd:5  &sve_perm group=1
+SVE_PPERM    00000101 esz:2 10 rm:4 010 op:3 0 rn:4 0 rd:4 &sve_predperm
+SVE_PPERM    00000101 esz:2 11 0100 010 000 0 rn:4 0 rd:4  &sve_predperm rm=-1 op=6
+SVE_PPERM    00000101 00 11 0000 010 000 0 rn:4 0 rd:4     &sve_predperm rm=-1 op=7 esz=0
+SVE_PPERM    00000101 00 11 0001 010 000 0 rn:4 0 rd:4     &sve_predperm rm=-1 op=8 esz=0
+SVE_EXT      00000101 001 ..... 000 ... rm:5 rd:5          &sve_ext rn=-1 imm=%sve_ext_imm segment=0
+SVE_EXT      00000101 011 ..... 000 ... rn:5 rd:5          &sve_ext rm=-1 imm=%sve_ext_imm segment=0
+SVE_EXT      00000101 0110 imm:4 001001 rm:5 rd:5          &sve_ext rn=-1 segment=1
+SVE_INSR     00000101 esz:2 1 fp:1 0100 001110 rn:5 rd:5
+SVE_UNPK     00000101 esz:2 1100 u:1 high:1 001110 rn:5 rd:5
+SVE_TABLE    00000101 esz:2 1 rm:5 001100 rn:5 rd:5       &sve_table tables=1 extend=0 segment=0
+SVE_TABLE    00000101 esz:2 1 rm:5 001010 rn:5 rd:5       &sve_table tables=2 extend=0 segment=0
+SVE_TABLE    00000101 esz:2 1 rm:5 001011 rn:5 rd:5       &sve_table tables=1 extend=1 segment=0
+SVE_TABLE    01000100 esz:2 0 rm:5 111110 rn:5 rd:5       &sve_table tables=1 extend=0 segment=1
+SVE_TABLE    00000101 esz:2 1 rm:5 001101 rn:5 rd:5       &sve_table tables=1 extend=1 segment=1
+SVE_PACK     00000101 esz:2 100001 100 pg:3 rn:5 rd:5     &sve_pack rm=-1 op=0
+SVE_PACK     00000101 esz:2 110001 100 pg:3 rn:5 rd:5     &sve_pack rm=-1 op=1
+SVE_PACK     00000101 esz:2 101100 100 pg:3 rm:5 rd:5     &sve_pack rn=-1 op=2
+SVE_PACK     00000101 esz:2 101101 100 pg:3 rn:5 rd:5     &sve_pack rm=-1 op=2
+SVE_REVERSE  00000101 esz:2 1001 op:2 10 zero:1 pg:3 rn:5 rd:5
+SVE_REVERSE  00000101 00 101110 10 zero:1 pg:3 rn:5 rd:5 esz=4 op=4
+
+# Integer and floating-point lane arithmetic.
+SVE_ADD      00000100 .. 1 ..... 000 000 ..... .....       @sve_rrr
+SVE_SUB      00000100 .. 1 ..... 000 001 ..... .....       @sve_rrr
+SVE_SAT_ARITH 00000100 esz:2 1 rm:5 000 1 sub:1 u:1 rn:5 rd:5
+SVE_ADR      00000100 mode:2 1 rm:5 1010 scale:2 rn:5 rd:5
+SVE_LOGIC    00000100 op:2 1 rm:5 001 100 rn:5 rd:5
+SVE_LOGIC3   00000100 0 op:1 1 rm:5 001110 ra:5 rd:5 select=0
+SVE_LOGIC3   00000100 op:2 1 rm:5 001111 ra:5 rd:5 select=1
+SVE_EOR_INTERLEAVE 01000101 esz:2 0 rm:5 10010 top:1 rn:5 rd:5
+SVE_BIT_PERM 01000101 esz:2 0 rm:5 1011 op:2 rn:5 rd:5
+SVE_ABA      01000101 esz:2 0 rm:5 11111 u:1 rn:5 rd:5
+SVE_INT_M    00000100 .. 000 000 000 ... ..... .....      @sve_int_m op=0
+SVE_INT_M    00000100 .. 000 001 000 ... ..... .....      @sve_int_m op=1
+SVE_INT_M    00000100 .. 000 011 000 ... ..... .....      @sve_int_m op=2
+SVE_INT_M    00000100 .. 001 000 000 ... ..... .....      @sve_int_m op=3
+SVE_INT_M    00000100 .. 001 001 000 ... ..... .....      @sve_int_m op=4
+SVE_INT_M    00000100 .. 001 010 000 ... ..... .....      @sve_int_m op=5
+SVE_INT_M    00000100 .. 001 011 000 ... ..... .....      @sve_int_m op=6
+SVE_INT_M    00000100 .. 001 100 000 ... ..... .....      @sve_int_m op=7
+SVE_INT_M    00000100 .. 001 101 000 ... ..... .....      @sve_int_m op=8
+SVE_INT_M    00000100 .. 010 000 000 ... ..... .....      @sve_int_m op=9
+SVE_INT_M    00000100 .. 010 010 000 ... ..... .....      @sve_int_m op=15
+SVE_INT_M    00000100 .. 010 011 000 ... ..... .....      @sve_int_m op=16
+SVE_INT_M    00000100 .. 010 100 000 ... ..... .....      @sve_int_m op=17
+SVE_INT_M    00000100 .. 010 101 000 ... ..... .....      @sve_int_m op=18
+SVE_INT_M    00000100 .. 010 110 000 ... ..... .....      @sve_int_m op=19
+SVE_INT_M    00000100 .. 010 111 000 ... ..... .....      @sve_int_m op=20
+SVE_INT_M    00000100 .. 011 000 000 ... ..... .....      @sve_int_m op=10
+SVE_INT_M    00000100 .. 011 001 000 ... ..... .....      @sve_int_m op=11
+SVE_INT_M    00000100 .. 011 010 000 ... ..... .....      @sve_int_m op=12
+SVE_INT_M    00000100 .. 011 011 000 ... ..... .....      @sve_int_m op=13
+SVE_INT_ARITH 01000100 esz:2 01 sat:1 op:3 100 pg:3 rm:5 rd:5
+SVE_INT_NEG  01000100 esz:2 001 0 zero:1 negate:1 101 pg:3 rn:5 rd:5
+SVE_RECIP_U  01000100 10 000 0 zero:1 root:1 101 pg:3 rn:5 rd:5
+SVE_ADALP    01000100 esz:2 000 10 u:1 101 pg:3 rn:5 rd:5
+SVE_INT_PAIR 01000100 esz:2 010 001 101 pg:3 rm:5 rd:5 op=0
+SVE_INT_PAIR 01000100 esz:2 010 100 101 pg:3 rm:5 rd:5 op=3
+SVE_INT_PAIR 01000100 esz:2 010 101 101 pg:3 rm:5 rd:5 op=4
+SVE_INT_PAIR 01000100 esz:2 010 110 101 pg:3 rm:5 rd:5 op=5
+SVE_INT_PAIR 01000100 esz:2 010 111 101 pg:3 rm:5 rd:5 op=6
+SVE_INT_CLAMP 01000100 esz:2 0 rm:5 11000 u:1 rn:5 rd:5
+SVE_INT_IMM  00100101 esz:2 100 op:3 11 sh:1 imm:8 rd:5 shifted=1
+SVE_INT_IMM  00100101 esz:2 101 0 op:2 110 imm:8 rd:5 shifted=0 sh=0
+SVE_INT_IMM  00100101 esz:2 110 000 110 imm:8 rd:5 shifted=0 sh=0 op=4
+SVE_FP       01100101 .. 0 ..... 000 000 ..... .....      @sve_fp_u op=2
+SVE_FP       01100101 .. 0 ..... 000 001 ..... .....      @sve_fp_u op=3
+SVE_FP       01100101 .. 0 ..... 000 010 ..... .....      @sve_fp_u op=0
+SVE_FP       01100101 .. 0 ..... 000 011 ..... .....      @sve_fp_u op=14
+SVE_FP       01100101 .. 0 ..... 000 110 ..... .....      @sve_fp_u op=12
+SVE_FP       01100101 .. 0 ..... 000 111 ..... .....      @sve_fp_u op=13
+SVE_FP       01100100 0. 1 .. rm:3 001010 rn:5 rd:5     &sve_fp esz=0 pg=-1 index=%sve_index_h op=0
+SVE_FP       01100100 0. 1 .. rm:3 001000 rn:5 rd:5     &sve_fp esz=1 pg=-1 index=%sve_index_h op=0
+SVE_FP       01100100 10 1 index:2 rm:3 001000 rn:5 rd:5 &sve_fp esz=2 pg=-1 op=0
+SVE_FP       01100100 11 1 index:1 rm:4 001000 rn:5 rd:5 &sve_fp esz=3 pg=-1 op=0
+SVE_FP       01100101 .. 00 0000 100 ... ..... .....      @sve_fp_m op=2
+SVE_FP       01100101 .. 00 0001 100 ... ..... .....      @sve_fp_m op=3
+SVE_FP       01100101 .. 00 0010 100 ... ..... .....      @sve_fp_m op=0
+SVE_FP       01100101 .. 00 0100 100 ... ..... .....      @sve_fp_m op=6
+SVE_FP       01100101 .. 00 0101 100 ... ..... .....      @sve_fp_m op=7
+SVE_FP       01100101 .. 00 0110 100 ... ..... .....      @sve_fp_m op=4
+SVE_FP       01100101 .. 00 0111 100 ... ..... .....      @sve_fp_m op=5
+SVE_FP       01100101 .. 00 1000 100 ... ..... .....      @sve_fp_m op=9
+SVE_FP       01100101 .. 00 1001 100 ... ..... .....      @sve_fp_m op=10
+SVE_FP       01100101 .. 00 1010 100 ... ..... .....      @sve_fp_m op=11
+SVE_FP       01100101 .. 00 1101 100 ... ..... .....      @sve_fp_m op=1
+SVE_FABS_MINMAX 01100101 esz:2 00 111 min:1 100 pg:3 rm:5 rd:5
+SVE_FP_REV   01100101 .. 00 0011 100 ... ..... .....      @sve_fp_m op=3
+SVE_FP_REV   01100101 .. 00 1100 100 ... ..... .....      @sve_fp_m op=1
+SVE_FP_IMM   01100101 esz:2 011 op:3 100 pg:3 0000 imm:1 rd:5
+
+# Floating-point estimates, unary arithmetic and round-to-integral.
+SVE_FP_UNARY 01100101 esz:2 001 110 001100 rn:5 rd:5      &sve_fpun pg=-1 op=0 zero=0
+SVE_FP_UNARY 01100101 esz:2 001 111 001100 rn:5 rd:5      &sve_fpun pg=-1 op=1 zero=0
+SVE_FP_UNARY 01100101 .. 001 100 101 ... ..... .....      @sve_fpun op=2 zero=0
+SVE_FP_UNARY 01100101 .. 001 101 101 ... ..... .....      @sve_fpun op=3 zero=0
+SVE_FP_UNARY 01100100 .. 011 011 100 ... ..... .....      @sve_fpun op=2 zero=1
+SVE_FP_UNARY 01100100 .. 011 011 101 ... ..... .....      @sve_fpun op=3 zero=1
+SVE_FP_UNARY 01100101 00 011 esz:2 0101 pg:3 rn:5 rd:5   &sve_fpun op=4 zero=0
+SVE_FP_UNARY 01100100 00 011 1101 esz:2 pg:3 rn:5 rd:5   &sve_fpun op=4 zero=1
+SVE_FRINT    01100101 esz:2 000 mode:3 101 pg:3 rn:5 rd:5 zero=0
+SVE_FRINT    01100100 esz:2 011 000 1 mode:2 pg:3 rn:5 rd:5 zero=1
+SVE_FRINT    01100100 esz:2 011 001 100 pg:3 rn:5 rd:5   zero=1 mode=4
+SVE_FRINT    01100100 esz:2 011 001 110 pg:3 rn:5 rd:5   zero=1 mode=6
+SVE_FRINT    01100100 esz:2 011 001 111 pg:3 rn:5 rd:5   zero=1 mode=7
+SVE_FRANGE   01100101 00 010 lg:1 dbl:1 exact:1 101 pg:3 rn:5 rd:5 zero=0
+SVE_FRANGE   01100100 00 011 10 lg:1 1 dbl:1 exact:1 pg:3 rn:5 rd:5 zero=1
+
+# Floating-point precision conversions use the wider lane for predication.
+SVE_FP8_WIDEN 01100101 00 001 00 top:1 0011 bf:1 second:1 rn:5 rd:5
+SVE_FP8_NARROW 01100101 00 001 010 001100 rn:4 0 rd:5 fp32=0 bf=0 top=0
+SVE_FP8_NARROW 01100101 00 001 010 001110 rn:4 0 rd:5 fp32=0 bf=1 top=0
+SVE_FP8_NARROW 01100101 00 001 010 001101 rn:4 0 rd:5 fp32=1 bf=0 top=0
+SVE_FP8_NARROW 01100101 00 001 010 001111 rn:4 0 rd:5 fp32=1 bf=0 top=1
+SVE_PREC     01100101 10 0010 00 101 ... ..... .....     @sve_prec src=2 dst=1 top=0 odd=0 bf=0 zero=0
+SVE_PREC     01100101 10 0010 01 101 ... ..... .....     @sve_prec src=1 dst=2 top=0 odd=0 bf=0 zero=0
+SVE_PREC     01100101 11 0010 00 101 ... ..... .....     @sve_prec src=3 dst=1 top=0 odd=0 bf=0 zero=0
+SVE_PREC     01100101 11 0010 01 101 ... ..... .....     @sve_prec src=1 dst=3 top=0 odd=0 bf=0 zero=0
+SVE_PREC     01100101 11 0010 10 101 ... ..... .....     @sve_prec src=3 dst=2 top=0 odd=0 bf=0 zero=0
+SVE_PREC     01100101 11 0010 11 101 ... ..... .....     @sve_prec src=2 dst=3 top=0 odd=0 bf=0 zero=0
+SVE_PREC     01100100 10 0110 101 00 ... ..... .....     @sve_prec src=2 dst=1 top=0 odd=0 bf=0 zero=1
+SVE_PREC     01100100 10 0110 101 01 ... ..... .....     @sve_prec src=1 dst=2 top=0 odd=0 bf=0 zero=1
+SVE_PREC     01100100 11 0110 101 00 ... ..... .....     @sve_prec src=3 dst=1 top=0 odd=0 bf=0 zero=1
+SVE_PREC     01100100 11 0110 101 01 ... ..... .....     @sve_prec src=1 dst=3 top=0 odd=0 bf=0 zero=1
+SVE_PREC     01100100 11 0110 101 10 ... ..... .....     @sve_prec src=3 dst=2 top=0 odd=0 bf=0 zero=1
+SVE_PREC     01100100 11 0110 101 11 ... ..... .....     @sve_prec src=2 dst=3 top=0 odd=0 bf=0 zero=1
+SVE_PREC     01100101 00 0010 10 101 ... ..... .....     @sve_prec src=3 dst=2 top=0 odd=1 bf=0 zero=0
+SVE_PREC     01100100 00 0110 101 10 ... ..... .....     @sve_prec src=3 dst=2 top=0 odd=1 bf=0 zero=1
+SVE_PREC     01100100 00 0010 10 101 ... ..... .....     @sve_prec src=3 dst=2 top=1 odd=1 bf=0 zero=0
+SVE_PREC     01100100 00 0000 10 101 ... ..... .....     @sve_prec src=3 dst=2 top=1 odd=1 bf=0 zero=1
+SVE_PREC     01100100 10 0010 00 101 ... ..... .....     @sve_prec src=2 dst=1 top=1 odd=0 bf=0 zero=0
+SVE_PREC     01100100 10 0010 01 101 ... ..... .....     @sve_prec src=1 dst=2 top=1 odd=0 bf=0 zero=0
+SVE_PREC     01100100 11 0010 10 101 ... ..... .....     @sve_prec src=3 dst=2 top=1 odd=0 bf=0 zero=0
+SVE_PREC     01100100 11 0010 11 101 ... ..... .....     @sve_prec src=2 dst=3 top=1 odd=0 bf=0 zero=0
+SVE_PREC     01100100 10 0000 00 101 ... ..... .....     @sve_prec src=2 dst=1 top=1 odd=0 bf=0 zero=1
+SVE_PREC     01100100 10 0000 01 101 ... ..... .....     @sve_prec src=1 dst=2 top=1 odd=0 bf=0 zero=1
+SVE_PREC     01100100 11 0000 10 101 ... ..... .....     @sve_prec src=3 dst=2 top=1 odd=0 bf=0 zero=1
+SVE_PREC     01100100 11 0000 11 101 ... ..... .....     @sve_prec src=2 dst=3 top=1 odd=0 bf=0 zero=1
+SVE_PREC     01100101 10 0010 10 101 ... ..... .....     @sve_prec src=2 dst=1 top=0 odd=0 bf=1 zero=0
+SVE_PREC     01100100 10 0110 101 10 ... ..... .....     @sve_prec src=2 dst=1 top=0 odd=0 bf=1 zero=1
+SVE_PREC     01100100 10 0010 10 101 ... ..... .....     @sve_prec src=2 dst=1 top=1 odd=0 bf=1 zero=0
+SVE_PREC     01100100 10 0000 10 101 ... ..... .....     @sve_prec src=2 dst=1 top=1 odd=0 bf=1 zero=1
+
+# Conversions between floating-point and integer lanes. Predication uses the wider type.
+SVE_CVT      01100101 01 010 01 uns:1 101 ... ..... ..... @sve_cvt_m src=1 dst=1 to_int=0
+SVE_CVT      01100101 01 010 10 uns:1 101 ... ..... ..... @sve_cvt_m src=2 dst=1 to_int=0
+SVE_CVT      01100101 01 010 11 uns:1 101 ... ..... ..... @sve_cvt_m src=3 dst=1 to_int=0
+SVE_CVT      01100101 10 010 10 uns:1 101 ... ..... ..... @sve_cvt_m src=2 dst=2 to_int=0
+SVE_CVT      01100101 11 010 00 uns:1 101 ... ..... ..... @sve_cvt_m src=2 dst=3 to_int=0
+SVE_CVT      01100101 11 010 10 uns:1 101 ... ..... ..... @sve_cvt_m src=3 dst=2 to_int=0
+SVE_CVT      01100101 11 010 11 uns:1 101 ... ..... ..... @sve_cvt_m src=3 dst=3 to_int=0
+SVE_CVT      01100101 01 011 01 uns:1 101 ... ..... ..... @sve_cvt_m src=1 dst=1 to_int=1
+SVE_CVT      01100101 01 011 10 uns:1 101 ... ..... ..... @sve_cvt_m src=1 dst=2 to_int=1
+SVE_CVT      01100101 01 011 11 uns:1 101 ... ..... ..... @sve_cvt_m src=1 dst=3 to_int=1
+SVE_CVT      01100101 10 011 10 uns:1 101 ... ..... ..... @sve_cvt_m src=2 dst=2 to_int=1
+SVE_CVT      01100101 11 011 00 uns:1 101 ... ..... ..... @sve_cvt_m src=3 dst=2 to_int=1
+SVE_CVT      01100101 11 011 10 uns:1 101 ... ..... ..... @sve_cvt_m src=2 dst=3 to_int=1
+SVE_CVT      01100101 11 011 11 uns:1 101 ... ..... ..... @sve_cvt_m src=3 dst=3 to_int=1
+SVE_CVT      01100100 01 011 10 0 11 uns:1 ... ..... ..... @sve_cvt_z src=1 dst=1 to_int=0
+SVE_CVT      01100100 01 011 10 1 10 uns:1 ... ..... ..... @sve_cvt_z src=2 dst=1 to_int=0
+SVE_CVT      01100100 01 011 10 1 11 uns:1 ... ..... ..... @sve_cvt_z src=3 dst=1 to_int=0
+SVE_CVT      01100100 10 011 10 1 10 uns:1 ... ..... ..... @sve_cvt_z src=2 dst=2 to_int=0
+SVE_CVT      01100100 11 011 10 0 10 uns:1 ... ..... ..... @sve_cvt_z src=2 dst=3 to_int=0
+SVE_CVT      01100100 11 011 10 1 10 uns:1 ... ..... ..... @sve_cvt_z src=3 dst=2 to_int=0
+SVE_CVT      01100100 11 011 10 1 11 uns:1 ... ..... ..... @sve_cvt_z src=3 dst=3 to_int=0
+SVE_CVT      01100100 01 011 11 0 11 uns:1 ... ..... ..... @sve_cvt_z src=1 dst=1 to_int=1
+SVE_CVT      01100100 01 011 11 1 10 uns:1 ... ..... ..... @sve_cvt_z src=1 dst=2 to_int=1
+SVE_CVT      01100100 01 011 11 1 11 uns:1 ... ..... ..... @sve_cvt_z src=1 dst=3 to_int=1
+SVE_CVT      01100100 10 011 11 1 10 uns:1 ... ..... ..... @sve_cvt_z src=2 dst=2 to_int=1
+SVE_CVT      01100100 11 011 11 0 10 uns:1 ... ..... ..... @sve_cvt_z src=3 dst=2 to_int=1
+SVE_CVT      01100100 11 011 11 1 10 uns:1 ... ..... ..... @sve_cvt_z src=2 dst=3 to_int=1
+SVE_CVT      01100100 11 011 11 1 11 uns:1 ... ..... ..... @sve_cvt_z src=3 dst=3 to_int=1
+
+# Shifts of immediate, same-size vector or 64-bit vector element counts.
+SVE_SHIFT    00000100 .. 000 000 100 ... ..... .....     @sve_shifti_p op=0
+SVE_SHIFT    00000100 .. 000 001 100 ... ..... .....     @sve_shifti_p op=1
+SVE_SHIFT    00000100 .. 000 011 100 ... ..... .....     @sve_shifti_p op=3
+SVE_SHIFT    00000100 .. 000 100 100 ... ..... .....     @sve_shifti_p op=4
+SVE_SHIFT    00000100 .. 000 110 100 ... ..... .....     @sve_shifti_p op=6
+SVE_SHIFT    00000100 .. 000 111 100 ... ..... .....     @sve_shifti_p op=7
+SVE_SHIFT    00000100 .. 001 100 100 ... ..... .....     @sve_shifti_p op=2
+SVE_SHIFT    00000100 .. 001 101 100 ... ..... .....     @sve_shifti_p op=5
+SVE_SHIFT    00000100 .. 001 111 100 ... ..... .....     @sve_shifti_p op=8
+SVE_SHIFT    00000100 .. 010 0 op:2 100 ... ..... ..... @sve_shift_r wide=0 reverse=0
+SVE_SHIFT    00000100 .. 010 1 op:2 100 ... ..... ..... @sve_shift_r wide=0 reverse=1
+SVE_SHIFT    00000100 .. 011 0 op:2 100 ... ..... ..... @sve_shift_r wide=1 reverse=0
+SVE_SHIFT    00000100 .. 1 ..... 1001 op:2 ..... .....  @sve_shifti
+SVE_SHIFT    00000100 .. 1 ..... 1000 op:2 ..... .....  @sve_shift_w
+SVE_INT_SHIFT 01000100 esz:2 000 reverse:1 1 u:1 100 pg:3 rm:5 rd:5 round=1 sat=0
+SVE_INT_SHIFT 01000100 esz:2 001 reverse:1 round:1 u:1 100 pg:3 rm:5 rd:5 sat=1
+SVE_SHIFT_LONG 01000101 .. 0 ..... 1010 u:1 top:1 rn:5 rd:5 imm=%sve_shift_imm
+SVE_SHIFT_ACC  01000101 .. 0 ..... 1110 round:1 u:1 rn:5 rd:5 imm=%sve_shift_imm
+SVE_SHIFT_INSERT 01000101 .. 0 ..... 11110 left:1 rn:5 rd:5 imm=%sve_shift_imm
+SVE_XAR        00000100 .. 1 ..... 001101 rm:5 rd:5 imm=%sve_shift_imm
+SVE_CARRY_LONG 01000101 subtract:1 dbl:1 0 rm:5 11010 top:1 rn:5 rd:5
+
+# Narrow into even or odd lanes, or interleave a pair of source registers.
+{
+  SVE_NARROW_PAIR 01000101 00 1 10001 010000 rn:4 0 rd:5 &sve_narrow_pair mode=1 round=0 imm=0
+  SVE_NARROW_PAIR 01000101 00 1 10001 010010 rn:4 0 rd:5 &sve_narrow_pair mode=2 round=0 imm=0
+  SVE_NARROW_PAIR 01000101 00 1 10001 010100 rn:4 0 rd:5 &sve_narrow_pair mode=3 round=0 imm=0
+  SVE_NARROW      01000101 0. 1 ..... 01000 top:1 rn:5 rd:5 &sve_narrow mode=1 round=0 extract=1 imm=%sve_narrow_imm
+  SVE_NARROW      01000101 0. 1 ..... 01001 top:1 rn:5 rd:5 &sve_narrow mode=2 round=0 extract=1 imm=%sve_narrow_imm
+  SVE_NARROW      01000101 0. 1 ..... 01010 top:1 rn:5 rd:5 &sve_narrow mode=3 round=0 extract=1 imm=%sve_narrow_imm
+}
+SVE_NARROW      01000101 0. 1 ..... 0000 round:1 top:1 rn:5 rd:5 &sve_narrow mode=3 extract=0 imm=%sve_narrow_imm
+SVE_NARROW      01000101 0. 1 ..... 0001 round:1 top:1 rn:5 rd:5 &sve_narrow mode=0 extract=0 imm=%sve_narrow_imm
+SVE_NARROW      01000101 0. 1 ..... 0010 round:1 top:1 rn:5 rd:5 &sve_narrow mode=1 extract=0 imm=%sve_narrow_imm
+SVE_NARROW      01000101 0. 1 ..... 0011 round:1 top:1 rn:5 rd:5 &sve_narrow mode=2 extract=0 imm=%sve_narrow_imm
+SVE_NARROW_PAIR 01000101 1011 imm:4 000010 rn:4 0 rd:5 &sve_narrow_pair mode=3 round=1
+SVE_NARROW_PAIR 01000101 1011 imm:4 001010 rn:4 0 rd:5 &sve_narrow_pair mode=1 round=1
+SVE_NARROW_PAIR 01000101 1011 imm:4 001110 rn:4 0 rd:5 &sve_narrow_pair mode=2 round=1
+SVE_NARROW_HIGH 01000101 esz:2 1 rm:5 011 subtract:1 round:1 top:1 rn:5 rd:5
+
+# Predicated unary bit, sign and extension operations.
+SVE_UNARY    00000100 esz:2 0 merge:1 1 op:3 101 pg:3 rn:5 rd:5 extend=0
+SVE_UNARY    00000100 esz:2 0 merge:1 0 op:3 101 pg:3 rn:5 rd:5 extend=1
+
+# Integer multiply-accumulate, including a lane selected in each 128-bit segment.
+SVE_MAC      00000100 .. 0 ..... mul_dst:1 1 op:1 ... ..... ..... @sve_mac_p
+SVE_MAC      01000100 0. 1 .. rm:3 00001 op:1 rn:5 rd:5       &sve_mac pg=-1 esz=1 mul_dst=0 index=%sve_index_h
+SVE_MAC      01000100 10 1 index:2 rm:3 00001 op:1 rn:5 rd:5   &sve_mac pg=-1 esz=2 mul_dst=0
+SVE_MAC      01000100 11 1 index:1 rm:4 00001 op:1 rn:5 rd:5   &sve_mac pg=-1 esz=3 mul_dst=0
+
+# Integer dot products and matrix multiply-accumulate.
+SVE_DOT      01000100 1 dbl:1 0 rm:5 00000 u:1 rn:5 rd:5  &sve_dot two=0 mixed=0 index=-1
+SVE_DOT      01000100 10 1 index:2 rm:3 00000 u:1 rn:5 rd:5 &sve_dot dbl=0 two=0 mixed=0
+SVE_DOT      01000100 11 1 index:1 rm:4 00000 u:1 rn:5 rd:5 &sve_dot dbl=1 two=0 mixed=0
+SVE_DOT      01000100 00 0 rm:5 11001 u:1 rn:5 rd:5       &sve_dot dbl=0 two=1 mixed=0 index=-1
+SVE_DOT      01000100 10 0 index:2 rm:3 11001 u:1 rn:5 rd:5 &sve_dot dbl=0 two=1 mixed=0
+SVE_DOT      01000100 10 0 rm:5 011110 rn:5 rd:5           &sve_dot dbl=0 two=0 mixed=1 u=1 index=-1
+SVE_DOT      01000100 10 1 index:2 rm:3 000110 rn:5 rd:5   &sve_dot dbl=0 two=0 mixed=1 u=1
+SVE_DOT      01000100 10 1 index:2 rm:3 000111 rn:5 rd:5   &sve_dot dbl=0 two=0 mixed=1 u=0
+SVE_MMLA     01000101 un:1 um:1 0 rm:5 100110 rn:5 rd:5
+
+# Integer complex arithmetic.
+SVE_CADD    01000101 esz:2 00000 sat:1 11011 rot:1 rm:5 rd:5
+SVE_CMLA    01000100 esz:2 0 rm:5 001 sat:1 rot:2 rn:5 rd:5 &sve_int_complex index=-1
+SVE_CMLA    01000100 10 1 index:2 rm:3 011 sat:1 rot:2 rn:5 rd:5 &sve_int_complex esz=1
+SVE_CMLA    01000100 11 1 index:1 rm:4 011 sat:1 rot:2 rn:5 rd:5 &sve_int_complex esz=2
+SVE_CDOT    01000100 esz:2 0 rm:5 0001 rot:2 rn:5 rd:5 &sve_cdot index=-1
+SVE_CDOT    01000100 10 1 index:2 rm:3 0100 rot:2 rn:5 rd:5 &sve_cdot esz=2
+SVE_CDOT    01000100 11 1 index:1 rm:4 0100 rot:2 rn:5 rd:5 &sve_cdot esz=3
+
+# Packed-index table lookup, character matching, and histograms.
+SVE_LUTI    01000101 index:2 1 rm:5 101100 rn:5 rd:5 &sve_luti esz=0 width=2 pair=0
+SVE_LUTI    01000101 .. 1 rm:5 101.10 rn:5 rd:5 &sve_luti esz=1 width=2 pair=0 index=%sve_luti2_h_index
+SVE_LUTI    01000101 index:1 11 rm:5 101001 rn:5 rd:5 &sve_luti esz=0 width=4 pair=0
+SVE_LUTI    01000101 index:2 1 rm:5 101111 rn:5 rd:5 &sve_luti esz=1 width=4 pair=0
+SVE_LUTI    01000101 index:2 1 rm:5 101101 rn:5 rd:5 &sve_luti esz=1 width=4 pair=1
+SVE_MATCH   01000101 esz:2 1 rm:5 100 pg:3 rn:5 invert:1 rd:4
+SVE_HISTCNT 01000101 esz:2 1 rm:5 110 pg:3 rn:5 rd:5
+SVE_HISTSEG 01000101 00 1 rm:5 101000 rn:5 rd:5
+
+# Carry-less polynomial multiplication.
+SVE_PMUL       00000100 00 1 rm:5 011001 rn:5 rd:5
+SVE_PMULL      01000101 esz:2 0 rm:5 01101 top:1 rn:5 rd:5
+SVE_PMULL_PAIR 01000101 00 1 rm:5 11111 accumulate:1 rn:5 rd:4 0
+
+# Unpredicated crypto operations on 128-bit segments, and on register groups.
+SVE_AES        01000101 00 10000011100 inverse:1 00000 rd:5 rm=-1
+SVE_AES        01000101 00 10001011100 inverse:1 rm:5 rd:5
+SVE_AES_GROUP  01000101 00 1 index:2 0 1 mix:1 11101 inverse:1 rm:5 rd:4 0 shift=1
+SVE_AES_GROUP  01000101 00 1 index:2 1 1 mix:1 11101 inverse:1 rm:5 rd:3 00 shift=2
+SVE_SM4        01000101 00 100011111000 rm:5 rd:5 rn=-1
+SVE_SM4        01000101 00 1 rm:5 111100 rn:5 rd:5
+SVE_RAX1       01000101 00 1 rm:5 111101 rn:5 rd:5
+
+# Widening integer arithmetic and multiply-accumulate.
+SVE_ADD_LONG 01000101 esz:2 0 rm:5 000 op:1 u:1 top:1 rn:5 rd:5 &sve_wide_arith ntop=-1 wide=0
+SVE_ADD_LONG 01000101 esz:2 0 rm:5 0011 u:1 top:1 rn:5 rd:5 &sve_wide_arith ntop=-1 wide=0 op=2
+SVE_ADD_LONG 01000101 esz:2 0 rm:5 1100 u:1 top:1 rn:5 rd:5 &sve_wide_arith ntop=-1 wide=0 op=3
+SVE_ADD_LONG 01000101 esz:2 0 rm:5 010 op:1 u:1 top:1 rn:5 rd:5 &sve_wide_arith ntop=-1 wide=1
+SVE_ADD_LONG 01000101 esz:2 0 rm:5 100000 rn:5 rd:5 &sve_wide_arith ntop=0 top=1 wide=0 op=0 u=0
+SVE_ADD_LONG 01000101 esz:2 0 rm:5 100010 rn:5 rd:5 &sve_wide_arith ntop=0 top=1 wide=0 op=1 u=0
+SVE_ADD_LONG 01000101 esz:2 0 rm:5 100011 rn:5 rd:5 &sve_wide_arith ntop=1 top=0 wide=0 op=1 u=0
+
+SVE_MUL_LONG 01000101 esz:2 0 rm:5 0111 u:1 top:1 rn:5 rd:5 &sve_mul_long ntop=-1 index=-1 acc=0 sub=0 sat=0
+SVE_MUL_LONG 01000101 esz:2 0 rm:5 01100 top:1 rn:5 rd:5 &sve_mul_long ntop=-1 index=-1 u=0 acc=0 sub=0 sat=1
+SVE_MUL_LONG 01000100 esz:2 0 rm:5 010 sub:1 u:1 top:1 rn:5 rd:5 &sve_mul_long ntop=-1 index=-1 acc=1 sat=0
+SVE_MUL_LONG 01000100 esz:2 0 rm:5 0110 sub:1 top:1 rn:5 rd:5 &sve_mul_long ntop=-1 index=-1 u=0 acc=1 sat=1
+SVE_MUL_LONG 01000100 esz:2 0 rm:5 00001 sub:1 rn:5 rd:5 &sve_mul_long ntop=0 top=1 index=-1 u=0 acc=1 sat=1
+SVE_MUL_LONG 01000100 10 1 .. rm:3 110 u:1 . top:1 rn:5 rd:5 &sve_mul_long esz=2 ntop=-1 index=%sve_widen_index acc=0 sub=0 sat=0
+SVE_MUL_LONG 01000100 11 1 . rm:4 110 u:1 . top:1 rn:5 rd:5 &sve_mul_long esz=3 ntop=-1 index=%sve_widen_index_d acc=0 sub=0 sat=0
+SVE_MUL_LONG 01000100 10 1 .. rm:3 1110 . top:1 rn:5 rd:5 &sve_mul_long esz=2 ntop=-1 index=%sve_widen_index u=0 acc=0 sub=0 sat=1
+SVE_MUL_LONG 01000100 11 1 . rm:4 1110 . top:1 rn:5 rd:5 &sve_mul_long esz=3 ntop=-1 index=%sve_widen_index_d u=0 acc=0 sub=0 sat=1
+SVE_MUL_LONG 01000100 10 1 .. rm:3 10 sub:1 u:1 . top:1 rn:5 rd:5 &sve_mul_long esz=2 ntop=-1 index=%sve_widen_index acc=1 sat=0
+SVE_MUL_LONG 01000100 11 1 . rm:4 10 sub:1 u:1 . top:1 rn:5 rd:5 &sve_mul_long esz=3 ntop=-1 index=%sve_widen_index_d acc=1 sat=0
+SVE_MUL_LONG 01000100 10 1 .. rm:3 001 sub:1 . top:1 rn:5 rd:5 &sve_mul_long esz=2 ntop=-1 index=%sve_widen_index u=0 acc=1 sat=1
+SVE_MUL_LONG 01000100 11 1 . rm:4 001 sub:1 . top:1 rn:5 rd:5 &sve_mul_long esz=3 ntop=-1 index=%sve_widen_index_d u=0 acc=1 sat=1
+
+# Saturating doubling multiply high and rounding multiply-accumulate high.
+SVE_INT_MUL  00000100 esz:2 1 rm:5 011000 rn:5 rd:5 &sve_int_mul index=-1 op=9
+SVE_INT_MUL  00000100 esz:2 1 rm:5 011010 rn:5 rd:5 &sve_int_mul index=-1 op=15
+SVE_INT_MUL  00000100 esz:2 1 rm:5 011011 rn:5 rd:5 &sve_int_mul index=-1 op=16
+SVE_INT_MUL  01000100 0. 1 .. rm:3 111110 rn:5 rd:5 &sve_int_mul esz=1 index=%sve_index_h op=9
+SVE_INT_MUL  01000100 10 1 index:2 rm:3 111110 rn:5 rd:5 &sve_int_mul esz=2 op=9
+SVE_INT_MUL  01000100 11 1 index:1 rm:4 111110 rn:5 rd:5 &sve_int_mul esz=3 op=9
+SVE_MUL_HIGH 00000100 esz:2 1 rm:5 01110 round:1 rn:5 rd:5 &sve_mul_high index=-1 acc=0 sub=0
+SVE_MUL_HIGH 01000100 0. 1 .. rm:3 11110 round:1 rn:5 rd:5 &sve_mul_high esz=1 index=%sve_index_h acc=0 sub=0
+SVE_MUL_HIGH 01000100 10 1 index:2 rm:3 11110 round:1 rn:5 rd:5 &sve_mul_high esz=2 acc=0 sub=0
+SVE_MUL_HIGH 01000100 11 1 index:1 rm:4 11110 round:1 rn:5 rd:5 &sve_mul_high esz=3 acc=0 sub=0
+SVE_MUL_HIGH 01000100 esz:2 0 rm:5 01110 sub:1 rn:5 rd:5 &sve_mul_high index=-1 acc=1 round=1
+SVE_MUL_HIGH 01000100 0. 1 .. rm:3 00010 sub:1 rn:5 rd:5 &sve_mul_high esz=1 index=%sve_index_h acc=1 round=1
+SVE_MUL_HIGH 01000100 10 1 index:2 rm:3 00010 sub:1 rn:5 rd:5 &sve_mul_high esz=2 acc=1 round=1
+SVE_MUL_HIGH 01000100 11 1 index:1 rm:4 00010 sub:1 rn:5 rd:5 &sve_mul_high esz=3 acc=1 round=1
+
+# Floating-point fused multiply-accumulate and comparison.
+SVE_FMA      01100101 .. 1 ..... mul_dst:1 op:2 ... ..... .....  @sve_mac_p
+SVE_FMA      01100100 0. 1 .. rm:3 00001 op:1 rn:5 rd:5        &sve_mac pg=-1 esz=0 mul_dst=0 index=%sve_index_h
+SVE_FMA      01100100 0. 1 .. rm:3 00000 op:1 rn:5 rd:5        &sve_mac pg=-1 esz=1 mul_dst=0 index=%sve_index_h
+SVE_FMA      01100100 10 1 index:2 rm:3 00000 op:1 rn:5 rd:5    &sve_mac pg=-1 esz=2 mul_dst=0
+SVE_FMA      01100100 11 1 index:1 rm:4 00000 op:1 rn:5 rd:5    &sve_mac pg=-1 esz=3 mul_dst=0
+SVE_WIDEN_MAC 01100100 1 bf:1 1 rm:5 10 subtract:1 00 top:1 rn:5 rd:5 &sve_fp_widen index=-1
+SVE_WIDEN_MAC 01100100 1 bf:1 1 .. rm:3 01 subtract:1 0 . top:1 rn:5 rd:5 &sve_fp_widen index=%sve_widen_index
+SVE_FP_DOT   01100100 0 bf:1 1 rm:5 100000 rn:5 rd:5       &sve_fp_dot index=-1
+SVE_FP_DOT   01100100 0 bf:1 1 index:2 rm:3 010000 rn:5 rd:5 &sve_fp_dot
+SVE_BFMM     01100100 01 1 rm:5 111001 rn:5 rd:5
+SVE_FMMLA    01100100 1 dbl:1 1 rm:5 111001 rn:5 rd:5
+SVE_FP8_MUL  01100100 10 1 rm:5 100 select:1 10 rn:5 rd:5  &sve_fp8_mul op=0 half=1 index=-1
+SVE_FP8_MUL  01100100 00 1 rm:5 10 select:2 10 rn:5 rd:5   &sve_fp8_mul op=0 half=0 index=-1
+SVE_FP8_MUL  01100100 select:1 01 .. rm:3 0101 .. rn:5 rd:5 &sve_fp8_mul op=0 half=1 index=%sve_fp8_index
+SVE_FP8_MUL  01100100 select:2 1 .. rm:3 1100 .. rn:5 rd:5  &sve_fp8_mul op=0 half=0 index=%sve_fp8_index
+SVE_FP8_MUL  01100100 00 1 rm:5 100001 rn:5 rd:5          &sve_fp8_mul op=1 half=1 select=0 index=-1
+SVE_FP8_MUL  01100100 01 1 rm:5 100001 rn:5 rd:5          &sve_fp8_mul op=1 half=0 select=0 index=-1
+SVE_FP8_MUL  01100100 00 1 .. rm:3 0100 . 1 rn:5 rd:5     &sve_fp8_mul op=1 half=1 select=0 index=%sve_widen_index
+SVE_FP8_MUL  01100100 01 1 index:2 rm:3 010001 rn:5 rd:5   &sve_fp8_mul op=1 half=0 select=0
+SVE_FP8_MUL  01100100 0 half:1 1 rm:5 111000 rn:5 rd:5    &sve_fp8_mul op=2 select=0 index=-1
+SVE_FCADD    01100100 esz:2 00000 rot:1 100 pg:3 rm:5 rd:5
+SVE_FCMLA    01100100 esz:2 0 rm:5 0 rot:2 pg:3 rn:5 rd:5    &sve_complex index=-1
+SVE_FCMLA    01100100 10 1 index:2 rm:3 0001 rot:2 rn:5 rd:5 &sve_complex esz=1 pg=-1
+SVE_FCMLA    01100100 11 1 index:1 rm:4 0001 rot:2 rn:5 rd:5 &sve_complex esz=2 pg=-1
+SVE_FP_PAIR  01100100 .. 010 000 100 ... ..... .....         @sve_fp_m op=2
+SVE_FP_PAIR  01100100 .. 010 100 100 ... ..... .....         @sve_fp_m op=6
+SVE_FP_PAIR  01100100 .. 010 101 100 ... ..... .....         @sve_fp_m op=7
+SVE_FP_PAIR  01100100 .. 010 110 100 ... ..... .....         @sve_fp_m op=4
+SVE_FP_PAIR  01100100 .. 010 111 100 ... ..... .....         @sve_fp_m op=5
+SVE_FCLAMP   01100100 .. 1 ..... 001001 ..... .....         @sve_rrr
+SVE_FEXPA    00000100 .. 1 00000 101110 ..... .....         @sve_rr
+SVE_FTSSEL   00000100 .. 1 ..... 101100 ..... .....         @sve_rrr
+SVE_FTMAD    01100101 esz:2 010 imm:3 100000 rm:5 rd:5
+SVE_FCMP     01100101 .. 0 ..... 010 ... ..... 0 ....      @sve_cmp_z op=0
+SVE_FCMP     01100101 .. 0 ..... 010 ... ..... 1 ....      @sve_cmp_z op=1
+SVE_FCMP     01100101 .. 0 ..... 011 ... ..... 0 ....      @sve_cmp_z op=4
+SVE_FCMP     01100101 .. 0 ..... 011 ... ..... 1 ....      @sve_cmp_z op=5
+SVE_FCMP     01100101 .. 0 ..... 110 ... ..... 0 ....      @sve_cmp_z op=6
+SVE_FCMP     01100101 .. 0 ..... 110 ... ..... 1 ....      @sve_cmp_z op=7
+SVE_FCMP     01100101 .. 0 ..... 111 ... ..... 1 ....      @sve_cmp_z op=8
+SVE_FCMP     01100101 esz:2 0100 00 001 pg:3 rn:5 0 rd:4  &sve_cmp rm=-1 imm=0 op=0
+SVE_FCMP     01100101 esz:2 0100 00 001 pg:3 rn:5 1 rd:4  &sve_cmp rm=-1 imm=0 op=1
+SVE_FCMP     01100101 esz:2 0100 01 001 pg:3 rn:5 0 rd:4  &sve_cmp rm=-1 imm=0 op=2
+SVE_FCMP     01100101 esz:2 0100 01 001 pg:3 rn:5 1 rd:4  &sve_cmp rm=-1 imm=0 op=3
+SVE_FCMP     01100101 esz:2 0100 10 001 pg:3 rn:5 0 rd:4  &sve_cmp rm=-1 imm=0 op=4
+SVE_FCMP     01100101 esz:2 0100 11 001 pg:3 rn:5 0 rd:4  &sve_cmp rm=-1 imm=0 op=5
+
+# Integer comparisons producing predicates.
+SVE_CMP      00100100 .. 0 ..... 000 ... ..... 0 ....      @sve_cmp_z op=0
+SVE_CMP      00100100 .. 0 ..... 000 ... ..... 1 ....      @sve_cmp_z op=1
+SVE_CMP      00100100 .. 0 ..... 100 ... ..... 0 ....      @sve_cmp_z op=2
+SVE_CMP      00100100 .. 0 ..... 100 ... ..... 1 ....      @sve_cmp_z op=3
+SVE_CMP      00100100 .. 0 ..... 101 ... ..... 0 ....      @sve_cmp_z op=4
+SVE_CMP      00100100 .. 0 ..... 101 ... ..... 1 ....      @sve_cmp_z op=5
+SVE_CMP_WIDE 00100100 .. 0 ..... 001 ... ..... 0 ....      @sve_cmp_z op=4
+SVE_CMP_WIDE 00100100 .. 0 ..... 001 ... ..... 1 ....      @sve_cmp_z op=5
+SVE_CMP_WIDE 00100100 .. 0 ..... 010 ... ..... 0 ....      @sve_cmp_z op=2
+SVE_CMP_WIDE 00100100 .. 0 ..... 010 ... ..... 1 ....      @sve_cmp_z op=3
+SVE_CMP_WIDE 00100100 .. 0 ..... 011 ... ..... 0 ....      @sve_cmp_z op=8
+SVE_CMP_WIDE 00100100 .. 0 ..... 011 ... ..... 1 ....      @sve_cmp_z op=9
+SVE_CMP_WIDE 00100100 .. 0 ..... 110 ... ..... 0 ....      @sve_cmp_z op=0
+SVE_CMP_WIDE 00100100 .. 0 ..... 110 ... ..... 1 ....      @sve_cmp_z op=1
+SVE_CMP_WIDE 00100100 .. 0 ..... 111 ... ..... 0 ....      @sve_cmp_z op=6
+SVE_CMP_WIDE 00100100 .. 0 ..... 111 ... ..... 1 ....      @sve_cmp_z op=7
+SVE_CMP      00100100 .. 1 ....... 0 ... ..... 0 ....     @sve_cmp_u op=0
+SVE_CMP      00100100 .. 1 ....... 0 ... ..... 1 ....     @sve_cmp_u op=1
+SVE_CMP      00100100 .. 1 ....... 1 ... ..... 0 ....     @sve_cmp_u op=6
+SVE_CMP      00100100 .. 1 ....... 1 ... ..... 1 ....     @sve_cmp_u op=7
+SVE_CMP      00100101 .. 0 ..... 000 ... ..... 0 ....      @sve_cmp_s op=2
+SVE_CMP      00100101 .. 0 ..... 000 ... ..... 1 ....      @sve_cmp_s op=3
+SVE_CMP      00100101 .. 0 ..... 001 ... ..... 0 ....      @sve_cmp_s op=8
+SVE_CMP      00100101 .. 0 ..... 001 ... ..... 1 ....      @sve_cmp_s op=9
+SVE_CMP      00100101 .. 0 ..... 100 ... ..... 0 ....      @sve_cmp_s op=4
+SVE_CMP      00100101 .. 0 ..... 100 ... ..... 1 ....      @sve_cmp_s op=5
+
+# Predicated horizontal operations and scalar extraction.
+SVE_INCP     00100101 esz:2 10110 dec:1 1000 general:1 00 pg:4 rd:5
+SVE_REDUCE   00000100 .. 000 000 001 ... ..... .....      @sve_red op=14
+SVE_REDUCE   00000100 .. 000 001 001 ... ..... .....      @sve_red op=0
+SVE_REDUCE   00000100 .. 001 000 001 ... ..... .....      @sve_red op=3
+SVE_REDUCE   00000100 .. 001 001 001 ... ..... .....      @sve_red op=4
+SVE_REDUCE   00000100 .. 001 010 001 ... ..... .....      @sve_red op=5
+SVE_REDUCE   00000100 .. 001 011 001 ... ..... .....      @sve_red op=6
+SVE_REDUCE   00000100 .. 011 000 001 ... ..... .....      @sve_red op=10
+SVE_REDUCE   00000100 .. 011 001 001 ... ..... .....      @sve_red op=11
+SVE_REDUCE   00000100 .. 011 010 001 ... ..... .....      @sve_red op=12
+SVE_QREDUCE  00000100 .. 000 101 001 ... ..... .....      @sve_red op=0
+SVE_QREDUCE  00000100 .. 001 100 001 ... ..... .....      @sve_red op=3
+SVE_QREDUCE  00000100 .. 001 101 001 ... ..... .....      @sve_red op=4
+SVE_QREDUCE  00000100 .. 001 110 001 ... ..... .....      @sve_red op=5
+SVE_QREDUCE  00000100 .. 001 111 001 ... ..... .....      @sve_red op=6
+SVE_QREDUCE  00000100 .. 011 100 001 ... ..... .....      @sve_red op=10
+SVE_QREDUCE  00000100 .. 011 101 001 ... ..... .....      @sve_red op=11
+SVE_QREDUCE  00000100 .. 011 110 001 ... ..... .....      @sve_red op=12
+SVE_FREDUCE  01100101 .. 000 000 001 ... ..... .....      @sve_red op=2
+SVE_FREDUCE  01100101 .. 000 100 001 ... ..... .....      @sve_red op=6
+SVE_FREDUCE  01100101 .. 000 101 001 ... ..... .....      @sve_red op=7
+SVE_FREDUCE  01100101 .. 000 110 001 ... ..... .....      @sve_red op=4
+SVE_FREDUCE  01100101 .. 000 111 001 ... ..... .....      @sve_red op=5
+SVE_FQREDUCE 01100100 .. 010 000 101 ... ..... .....      @sve_red op=2
+SVE_FQREDUCE 01100100 .. 010 100 101 ... ..... .....      @sve_red op=6
+SVE_FQREDUCE 01100100 .. 010 101 101 ... ..... .....      @sve_red op=7
+SVE_FQREDUCE 01100100 .. 010 110 101 ... ..... .....      @sve_red op=4
+SVE_FQREDUCE 01100100 .. 010 111 101 ... ..... .....      @sve_red op=5
+SVE_FADDA    01100101 .. 011 000 001 ... ..... .....      @sve_red op=2
+SVE_LAST     00000101 .. 10000 . 101 ... ..... .....      @sve_last kind=0 conditional=0
+SVE_LAST     00000101 .. 10001 . 100 ... ..... .....      @sve_last kind=1 conditional=0
+SVE_LAST     00000101 .. 11000 . 101 ... ..... .....      @sve_last kind=0 conditional=1
+SVE_LAST     00000101 .. 10101 . 100 ... ..... .....      @sve_last kind=1 conditional=1
+SVE_LAST     00000101 .. 10100 . 100 ... ..... .....      @sve_last kind=2 conditional=1
+
+# Whole-register and contiguous scalar-address loads and stores.
+SVE_WHOLE    10000101 10 ...... 000 ... rn:5 0 rd:4        &sve_whole imm=%sve_imm9 pred=1 store=0
+SVE_WHOLE    10000101 10 ...... 010 ... rn:5 rd:5          &sve_whole imm=%sve_imm9 pred=0 store=0
+SVE_WHOLE    1110010 11 0. ..... 000 ... rn:5 0 rd:4       &sve_whole imm=%sve_imm9 pred=1 store=1
+SVE_WHOLE    1110010 11 0. ..... 010 ... rn:5 rd:5         &sve_whole imm=%sve_imm9 pred=0 store=1
+SVE_LOAD     1010010 type:4 rm:5 010 pg:3 rn:5 rd:5        &sve_mem imm=0
+SVE_LOAD     1010010 type:4 0 imm:s4 101 pg:3 rn:5 rd:5    &sve_mem rm=-1
+SVE_LDFF     1010010 type:4 rm:5 011 pg:3 rn:5 rd:5        &sve_mem imm=0
+SVE_LDNF     1010010 type:4 1 imm:s4 101 pg:3 rn:5 rd:5    &sve_mem rm=-1
+SVE_STORE    1110010 0... rm:5 010 pg:3 rn:5 rd:5          &sve_mem type=%sve_store_lo imm=0
+SVE_STORE    1110010 101. rm:5 010 pg:3 rn:5 rd:5          &sve_mem type=%sve_store_word imm=0
+SVE_STORE    1110010 1111 rm:5 010 pg:3 rn:5 rd:5          &sve_mem type=15 imm=0
+SVE_STORE    1110010 0... 0 imm:s4 111 pg:3 rn:5 rd:5      &sve_mem rm=-1 type=%sve_store_lo
+SVE_STORE    1110010 101. 0 imm:s4 111 pg:3 rn:5 rd:5      &sve_mem rm=-1 type=%sve_store_word
+SVE_STORE    1110010 1111 0 imm:s4 111 pg:3 rn:5 rd:5      &sve_mem rm=-1 type=15
+
+# Interleaved structure and contiguous non-temporal loads and stores.
+SVE_CONTIG   1010010 msz:2 nreg:2 ..... 110 ... ..... .....  @sve_contig_r esz=-1 store=0
+SVE_CONTIG   1010010 msz:2 nreg:2 0.... 111 ... ..... .....  @sve_contig_i esz=-1 store=0
+SVE_CONTIG   1110010 msz:2 nreg:2 ..... 011 ... ..... .....  @sve_contig_r esz=-1 store=1
+SVE_CONTIG   1110010 msz:2 nreg:2 1.... 111 ... ..... .....  @sve_contig_i esz=-1 store=1
+SVE_CONTIG   1010010 1000 ..... 100 ... ..... .....         @sve_contig_r msz=2 esz=4 nreg=0 store=0
+SVE_CONTIG   1010010 1100 ..... 100 ... ..... .....         @sve_contig_r msz=3 esz=4 nreg=0 store=0
+SVE_CONTIG   1010010 1000 1.... 001 ... ..... .....         @sve_contig_i msz=2 esz=4 nreg=0 store=0
+SVE_CONTIG   1010010 1100 1.... 001 ... ..... .....         @sve_contig_i msz=3 esz=4 nreg=0 store=0
+SVE_CONTIG   1110010 1000 ..... 010 ... ..... .....         @sve_contig_r msz=2 esz=4 nreg=0 store=1
+SVE_CONTIG   1110010 1110 ..... 010 ... ..... .....         @sve_contig_r msz=3 esz=4 nreg=0 store=1
+SVE_CONTIG   1110010 1000 0.... 111 ... ..... .....         @sve_contig_i msz=2 esz=4 nreg=0 store=1
+SVE_CONTIG   1110010 1110 0.... 111 ... ..... .....         @sve_contig_i msz=3 esz=4 nreg=0 store=1
+SVE_CONTIG   1010010 nreg:2 01 ..... 100 ... ..... .....   @sve_contig_r msz=4 esz=4 store=0
+SVE_CONTIG   1010010 nreg:2 001.... 111 ... ..... .....    @sve_contig_i msz=4 esz=4 store=0
+SVE_CONTIG   11100100 nreg:2 1 ..... 000 ... ..... .....    @sve_contig_r msz=4 esz=4 store=1
+SVE_CONTIG   11100100 nreg:2 00.... 000 ... ..... .....     @sve_contig_i msz=4 esz=4 store=1
+
+# Consecutive vectors, with one predicate counter covering the whole group.
+SVE_CONTIG_COUNTER 1010000000 store:1 rm:5 0 esz:2 pg:3 rn:5 .... - &sve_contig_counter rd=%sve_mem_pair nreg=2 imm=0 strided=0
+SVE_CONTIG_COUNTER 1010000000 store:1 rm:5 1 esz:2 pg:3 rn:5 ... 0- &sve_contig_counter rd=%sve_mem_quad nreg=4 imm=0 strided=0
+SVE_CONTIG_COUNTER 1010000001 store:1 0 imm:s4 0 esz:2 pg:3 rn:5 .... - &sve_contig_counter rd=%sve_mem_pair nreg=2 rm=-1 strided=0
+SVE_CONTIG_COUNTER 1010000001 store:1 0 imm:s4 1 esz:2 pg:3 rn:5 ... 0- &sve_contig_counter rd=%sve_mem_quad nreg=4 rm=-1 strided=0
+
+# SME2 strided register lists use the same contiguous memory layout.
+SVE_CONTIG_COUNTER 1010000100 store:1 rm:5 0 esz:2 pg:3 rn:5 rd:5 &sve_contig_counter nreg=2 imm=0 strided=1
+SVE_CONTIG_COUNTER 1010000100 store:1 rm:5 1 esz:2 pg:3 rn:5 rd:5 &sve_contig_counter nreg=4 imm=0 strided=1
+SVE_CONTIG_COUNTER 1010000101 store:1 0 imm:s4 0 esz:2 pg:3 rn:5 rd:5 &sve_contig_counter nreg=2 rm=-1 strided=1
+SVE_CONTIG_COUNTER 1010000101 store:1 0 imm:s4 1 esz:2 pg:3 rn:5 rd:5 &sve_contig_counter nreg=4 rm=-1 strided=1
+
+# Load and broadcast the selected element, quadword or octaword.
+SVE_LD1R     1000010 .. 1 imm:6 1.. pg:3 rn:5 rd:5         type=%sve_broadcast_type
+SVE_LD_BLOCK 1010010 esz:2 0 wide:1 rm:5 000 pg:3 rn:5 rd:5 imm=0
+SVE_LD_BLOCK 1010010 esz:2 0 wide:1 0 imm:s4 001 pg:3 rn:5 rd:5 rm=-1
+
+# Architectural prefetch hints are no-ops in the interpreter.
+SVE_PRF      1000010 -- 00 ----- 111 --- ----- 0 ----  rm=-1 indexed=1
+SVE_PRF      1000010 00 -1 ----- 0-- --- ----- 0 ----  rm=-1 indexed=1
+SVE_PRF      1000010 11 1- ----- 0-- --- ----- 0 ----  rm=-1 indexed=0
+SVE_PRF      1000010 -- 00 rm:5 110 --- ----- 0 ----   indexed=0
+SVE_PRF      1100010 00 11 ----- 1-- --- ----- 0 ----  rm=-1 indexed=1
+SVE_PRF      1100010 00 -1 ----- 0-- --- ----- 0 ----  rm=-1 indexed=1
+SVE_PRF      1100010 -- 00 ----- 111 --- ----- 0 ----  rm=-1 indexed=1
+
+# Gather loads with 32-bit offsets or 32-bit offsets unpacked into 64-bit lanes.
+SVE_GATHER   1.00010 00 extend:1 0 ..... 0 uns:1 first:1 ... ..... ..... @sve_indexed_r esz=%sve_indexed_esz msz=0 scale=0 store=0
+SVE_GATHER   1.00010 01 extend:1 scale:1 ..... 0 uns:1 first:1 ... ..... ..... @sve_indexed_r esz=%sve_indexed_esz msz=1 store=0
+SVE_GATHER   1000010 10 extend:1 scale:1 ..... 01 first:1 ... ..... ..... @sve_indexed_r esz=2 msz=2 uns=1 store=0
+SVE_GATHER   1100010 10 extend:1 scale:1 ..... 0 uns:1 first:1 ... ..... ..... @sve_indexed_r esz=3 msz=2 store=0
+SVE_GATHER   1100010 11 extend:1 scale:1 ..... 01 first:1 ... ..... ..... @sve_indexed_r esz=3 msz=3 uns=1 store=0
+
+# Gather loads with 64-bit offsets.
+SVE_GATHER   1100010 00 10 ..... 1 uns:1 first:1 ... ..... ..... @sve_indexed_r esz=3 msz=0 scale=0 extend=2 store=0
+SVE_GATHER   1100010 01 1 scale:1 ..... 1 uns:1 first:1 ... ..... ..... @sve_indexed_r esz=3 msz=1 extend=2 store=0
+SVE_GATHER   1100010 10 1 scale:1 ..... 1 uns:1 first:1 ... ..... ..... @sve_indexed_r esz=3 msz=2 extend=2 store=0
+SVE_GATHER   1100010 11 1 scale:1 ..... 11 first:1 ... ..... ..... @sve_indexed_r esz=3 msz=3 extend=2 uns=1 store=0
+
+# Gather loads from vector addresses plus an immediate, and non-temporal forms.
+SVE_GATHER   1000010 msz:2 01 rb:5 1 uns:1 first:1 pg:3 rz:5 rd:5 &sve_indexed base=1 esz=2 scale=0 extend=0 store=0
+SVE_GATHER   1100010 msz:2 01 rb:5 1 uns:1 first:1 pg:3 rz:5 rd:5 &sve_indexed base=1 esz=3 scale=0 extend=2 store=0
+SVE_GATHER   1000010 msz:2 00 ..... 10 uns:1 ... ..... ..... @sve_indexed_z esz=2 extend=0 store=0
+SVE_GATHER   1100010 msz:2 00 ..... 1 uns:1 0 ... ..... ..... @sve_indexed_z esz=3 extend=2 store=0
+
+# Scatter stores. The two offset forms differ only in sign extension and scale.
+SVE_SCATTER  1110010 msz:2 1 scale:1 ..... 1 extend:1 0 ... ..... ..... @sve_indexed_r esz=2 uns=1 first=0 store=1
+SVE_SCATTER  1110010 msz:2 0 scale:1 ..... 1 extend:1 0 ... ..... ..... @sve_indexed_r esz=3 uns=1 first=0 store=1
+SVE_SCATTER  1110010 msz:2 0 scale:1 ..... 101 ... ..... ..... @sve_indexed_r esz=3 extend=2 uns=1 first=0 store=1
+SVE_SCATTER  1110010 msz:2 11 ..... 101 ... ..... ..... @sve_indexed_i esz=2 extend=0 uns=1 store=1
+SVE_SCATTER  1110010 msz:2 10 ..... 101 ... ..... ..... @sve_indexed_i esz=3 extend=2 uns=1 store=1
+SVE_SCATTER  1110010 msz:2 10 ..... 001 ... ..... ..... @sve_indexed_z esz=2 extend=0 uns=1 store=1
+SVE_SCATTER  1110010 msz:2 00 ..... 001 ... ..... ..... @sve_indexed_z esz=3 extend=2 uns=1 store=1
+
+# SVE2.1 quadword gather and scatter use the low 64 bits of each address lane.
+SVE_GATHER   1100010 00 00 ..... 101 ... ..... ..... @sve_indexed_z esz=4 msz=4 extend=2 uns=1 store=0
+SVE_SCATTER  1110010 00 01 ..... 001 ... ..... ..... @sve_indexed_z esz=4 msz=4 extend=2 uns=1 store=1

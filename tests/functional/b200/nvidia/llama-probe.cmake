@@ -1,0 +1,23 @@
+# Attach only to the top-level llama.cpp build. Reuse its ggml backend
+# and link settings, leaving the pinned sources and sample targets intact.
+if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+    if(AEMU_INFERENCE)
+        add_executable(inference "${CMAKE_CURRENT_LIST_DIR}/inference.cpp")
+        target_link_libraries(inference PRIVATE llama mtmd)
+        set_target_properties(inference PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+        return()
+    endif()
+    function(aemu_add_llama_probe name)
+        add_executable(${name} ${ARGN} "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/llama-probe.c")
+        target_link_libraries(${name} PRIVATE llama)
+        set_target_properties(${name} PROPERTIES
+            LINKER_LANGUAGE CXX RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+    endfunction()
+    aemu_add_llama_probe(llama-probe)
+    if(NOT GGML_CUDA AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        aemu_add_llama_probe(llama-probe-sums EXCLUDE_FROM_ALL)
+        target_compile_definitions(llama-probe-sums PRIVATE PROBE_CUDA_SUMS)
+        target_include_directories(llama-probe-sums PRIVATE "${CMAKE_SOURCE_DIR}/ggml/src")
+        target_link_options(llama-probe-sums PRIVATE "-Wl,--wrap=quantize_row_q8_1")
+    endif()
+endif()

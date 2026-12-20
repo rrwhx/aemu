@@ -1,0 +1,142 @@
+/dts-v1/;
+
+/ {
+    #address-cells = <2>;
+    #size-cells = <2>;
+    compatible = "ucbbar,spike-bare-dev";
+    model = "ucbbar,spike-bare";
+
+    chosen {
+        stdout-path = &uart;
+    };
+
+    cpus {
+        #address-cells = <1>;
+        #size-cells = <0>;
+        timebase-frequency = <10000000>;
+
+        cpu@0 {
+            device_type = "cpu";
+            reg = <0>;
+            compatible = "riscv";
+            riscv,pmpgranularity = <4>;
+            clock-frequency = <1000000000>;
+
+            cpu_intc: interrupt-controller {
+                #address-cells = <0>;
+                #interrupt-cells = <1>;
+                interrupt-controller;
+                compatible = "riscv,cpu-intc";
+            };
+        };
+    };
+
+    memory@80000000 {
+        device_type = "memory";
+        reg = <0 0x80000000 0 0x40000000>;
+    };
+
+    soc {
+        #address-cells = <2>;
+        #size-cells = <2>;
+        compatible = "ucbbar,spike-bare-soc", "simple-bus";
+        ranges;
+
+        clint@2000000 {
+            compatible = "riscv,clint0";
+            interrupts-extended = <&cpu_intc 3 &cpu_intc 7>;
+            reg = <0 0x02000000 0 0xc000>;
+        };
+
+        plic: interrupt-controller@c000000 {
+            compatible = "riscv,plic0";
+            #address-cells = <0>;
+            #interrupt-cells = <1>;
+            interrupt-controller;
+            interrupts-extended = <&cpu_intc 11 &cpu_intc 9>;
+            reg = <0 0x0c000000 0 0x01000000>;
+            riscv,ndev = <31>;
+            riscv,max-priority = <15>;
+        };
+
+        uart: serial@10000000 {
+            compatible = "ns16550a";
+            clock-frequency = <10000000>;
+            interrupt-parent = <&plic>;
+            interrupts = <1>;
+            reg = <0 0x10000000 0 0x100>;
+            reg-shift = <0>;
+            reg-io-width = <1>;
+        };
+
+        /* VirtIO MMIO windows with dedicated interrupt inputs. */
+        virtio@10001000 {
+            compatible = "virtio,mmio";
+            reg = <0 0x10001000 0 0x1000>;
+            interrupt-parent = <&plic>;
+            interrupts = <2>;
+        };
+
+        virtio@10002000 {
+            compatible = "virtio,mmio";
+            reg = <0 0x10002000 0 0x1000>;
+            interrupt-parent = <&plic>;
+            interrupts = <3>;
+        };
+
+        virtio@10003000 {
+            compatible = "virtio,mmio";
+            reg = <0 0x10003000 0 0x1000>;
+            interrupt-parent = <&plic>;
+            interrupts = <4>;
+        };
+
+        virtio@10004000 {
+            compatible = "virtio,mmio";
+            reg = <0 0x10004000 0 0x1000>;
+            interrupt-parent = <&plic>;
+            interrupts = <5>;
+        };
+
+        virtio@10005000 {
+            compatible = "virtio,mmio";
+            reg = <0 0x10005000 0 0x1000>;
+            interrupt-parent = <&plic>;
+            interrupts = <6>;
+        };
+
+        virtio@10006000 {
+            compatible = "virtio,mmio";
+            reg = <0 0x10006000 0 0x1000>;
+            interrupt-parent = <&plic>;
+            interrupts = <7>;
+        };
+
+        virtio@10007000 {
+            compatible = "virtio,mmio";
+            reg = <0 0x10007000 0 0x1000>;
+            interrupt-parent = <&plic>;
+            interrupts = <8>;
+        };
+
+        virtio@10008000 {
+            compatible = "virtio,mmio";
+            reg = <0 0x10008000 0 0x1000>;
+            interrupt-parent = <&plic>;
+            interrupts = <9>;
+        };
+
+        pmc: power-management@100d0000 {
+            compatible = "syscon", "simple-mfd";
+            reg = <0 0x100d0000 0 0x58>;
+
+            syscon-poweroff {
+                compatible = "syscon-poweroff";
+                regmap = <&pmc>;
+                offset = <0x14>;
+                mask = <0x3c00>;
+                value = <0x3c00>;
+            };
+        };
+    };
+};

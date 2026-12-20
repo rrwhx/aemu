@@ -31,10 +31,8 @@
 # define _FORTIFY_SOURCE 2
 #endif
 
-// #include "config-host.h"
-#define CONFIG_IOVEC
-#define CONFIG_INT128
-#define CONFIG_TCG
+#include "config-host.h"
+
 typedef struct Error Error;
 # define G_NORETURN __attribute__ ((__noreturn__))
 #define G_GNUC_WARN_UNUSED_RESULT __attribute__((warn_unused_result))
@@ -329,12 +327,12 @@ void QEMU_ERROR("code path is reachable")
 #define ESHUTDOWN 4099
 #endif
 
-#define RETRY_ON_EINTR(expr) \
+#define RETRY_ON_EINTR(expr)                                \
     (__extension__                                          \
-        ({ typeof(expr) __result;                               \
+        ({ typeof(expr) __result;                           \
            do {                                             \
-                __result = (expr);         \
-           } while (__result == -1 && errno == EINTR);     \
+                __result = (expr);                          \
+           } while (__result == -1 && errno == EINTR);      \
            __result; }))
 
 /* time_t may be either 32 or 64 bits depending on the host OS, and
@@ -403,7 +401,7 @@ void QEMU_ERROR("code path is reachable")
     })
 #undef MIN
 #define MIN(a, b) \
-    MIN_INTERNAL((a), (b), MAKE_IDENTFIER(_a), MAKE_IDENTFIER(_b))
+    MIN_INTERNAL((a), (b), MAKE_IDENTIFIER(_a), MAKE_IDENTIFIER(_b))
 
 #define MAX_INTERNAL(a, b, _a, _b)                      \
     ({                                                  \
@@ -412,7 +410,7 @@ void QEMU_ERROR("code path is reachable")
     })
 #undef MAX
 #define MAX(a, b) \
-    MAX_INTERNAL((a), (b), MAKE_IDENTFIER(_a), MAKE_IDENTFIER(_b))
+    MAX_INTERNAL((a), (b), MAKE_IDENTIFIER(_a), MAKE_IDENTIFIER(_b))
 
 #ifdef __COVERITY__
 # define MIN_CONST(a, b) ((a) < (b) ? (a) : (b))
@@ -444,7 +442,7 @@ void QEMU_ERROR("code path is reachable")
         _a == 0 ? _b : (_b == 0 || _b > _a) ? _a : _b;  \
     })
 #define MIN_NON_ZERO(a, b) \
-    MIN_NON_ZERO_INTERNAL((a), (b), MAKE_IDENTFIER(_a), MAKE_IDENTFIER(_b))
+    MIN_NON_ZERO_INTERNAL((a), (b), MAKE_IDENTIFIER(_a), MAKE_IDENTIFIER(_b))
 
 /*
  * Round number down to multiple. Safe when m is not a power of 2 (see

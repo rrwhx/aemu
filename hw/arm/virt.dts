@@ -1,0 +1,104 @@
+/dts-v1/;
+
+/ {
+    compatible = "aemu,virt";
+    model = "AEMU AArch64 virt";
+    #address-cells = <2>;
+    #size-cells = <2>;
+    interrupt-parent = <&gic>;
+
+    chosen {
+        stdout-path = "/pl011@9000000";
+    };
+    memory@40000000 {
+        device_type = "memory";
+        reg = <0 0x40000000 0 0x10000000>;
+    };
+    cpus {
+        #address-cells = <1>;
+        #size-cells = <0>;
+        cpu@0 {
+            device_type = "cpu";
+            compatible = "arm,cortex-a53";
+            reg = <0>;
+            enable-method = "psci";
+        };
+    };
+    psci {
+        compatible = "arm,psci-0.2";
+        method = "hvc";
+    };
+    gic: interrupt-controller@8000000 {
+        compatible = "arm,gic-400";
+        interrupt-controller;
+        #address-cells = <0>;
+        #interrupt-cells = <3>;
+        reg = <0 0x08000000 0 0x1000>, <0 0x08010000 0 0x1000>;
+    };
+    timer {
+        compatible = "arm,armv8-timer";
+        interrupts = <1 13 0x104>, <1 14 0x104>, <1 11 0x104>, <1 10 0x104>;
+        always-on;
+    };
+    refclk: clock {
+        compatible = "fixed-clock";
+        #clock-cells = <0>;
+        clock-frequency = <24000000>;
+    };
+    pl011@9000000 {
+        compatible = "arm,pl011", "arm,primecell";
+        reg = <0 0x09000000 0 0x1000>;
+        interrupts = <0 1 4>;
+        clocks = <&refclk>, <&refclk>;
+        clock-names = "uartclk", "apb_pclk";
+    };
+
+    /* VirtIO MMIO windows with dedicated interrupt inputs. */
+    virtio@a000000 {
+        compatible = "virtio,mmio";
+        reg = <0 0x0a000000 0 0x1000>;
+        interrupts = <0 16 4>;
+    };
+
+    virtio@a001000 {
+        compatible = "virtio,mmio";
+        reg = <0 0x0a001000 0 0x1000>;
+        interrupts = <0 17 4>;
+    };
+
+    virtio@a002000 {
+        compatible = "virtio,mmio";
+        reg = <0 0x0a002000 0 0x1000>;
+        interrupts = <0 18 4>;
+    };
+
+    virtio@a003000 {
+        compatible = "virtio,mmio";
+        reg = <0 0x0a003000 0 0x1000>;
+        interrupts = <0 19 4>;
+    };
+
+    virtio@a004000 {
+        compatible = "virtio,mmio";
+        reg = <0 0x0a004000 0 0x1000>;
+        interrupts = <0 20 4>;
+    };
+
+    virtio@a005000 {
+        compatible = "virtio,mmio";
+        reg = <0 0x0a005000 0 0x1000>;
+        interrupts = <0 21 4>;
+    };
+
+    virtio@a006000 {
+        compatible = "virtio,mmio";
+        reg = <0 0x0a006000 0 0x1000>;
+        interrupts = <0 22 4>;
+    };
+
+    virtio@a007000 {
+        compatible = "virtio,mmio";
+        reg = <0 0x0a007000 0 0x1000>;
+        interrupts = <0 23 4>;
+    };
+};

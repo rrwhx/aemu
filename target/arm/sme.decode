@@ -1,0 +1,776 @@
+# SPDX-License-Identifier: LGPL-2.1-or-later
+# SME encodings from QEMU's target/arm/tcg/sme.decode and sve.decode.
+# Copyright (c) 2022 Linaro, Ltd.
+
+%w_slice 13:2
+%rd_pair 1:4
+%rd_quad 2:3
+%rn_pair 6:4
+%zero_off3 0:3
+%zero_off2 0:2
+%zero_off1 0:1
+
+&sme_len rd rn imm pred
+&sme_move esz rs pg zr za off v to_vec nreg clear
+&sme_array rs zr off to_vec nreg clear
+&sme_mem esz rs pg rn rm za off v st
+&sme_whole rs rn imm st
+&sme_product zad zn zm pm pn sub esz size uns_n uns_m
+&sme_zero rs off ngrp nvec
+&sme_lut rd rn index esz width nreg strided pair
+
+# Streaming vector length, accessible in either vector mode.
+SME_RDSVL      00000100 101 11111 01011 imm:s6 rd:5
+SME_ADDSVL     00000100 001 rn:5 01011 imm:s6 rd:5 &sme_len pred=0
+SME_ADDSVL     00000100 011 rn:5 01011 imm:s6 rd:5 &sme_len pred=1
+
+# ZA and ZT0.
+SME_ZERO       11000000 00 001 00000000000 imm:8
+SME_ZERO_ZT    11000000 01 001 00000000000 00000001
+SME_ROW        1110000 100 st:1 000000 .. 000 rn:5 0 imm:4 &sme_whole rs=%w_slice
+SME_ZT_MEM     1110000 100 st:1 111111 00 000 rn:5 00000
+SME_ZT_MOVE    11000000 0100 11 st:1 0 0 off:3 00 11111 rt:5
+SME_ZT_FROM_Z  11000000 0100 1111 00 off:2 00 11111 zn:5
+SME_ZERO_ROWS  11000000 000011 000 .. 0000000000 off:3 &sme_zero rs=%w_slice ngrp=2 nvec=1
+SME_ZERO_ROWS  11000000 000011 100 .. 0000000000 off:3 &sme_zero rs=%w_slice ngrp=4 nvec=1
+SME_ZERO_ROWS  11000000 000011 001 .. 0000000000 ...   &sme_zero rs=%w_slice ngrp=1 nvec=2 off=%zero_off3
+SME_ZERO_ROWS  11000000 000011 010 .. 0000000000 0..   &sme_zero rs=%w_slice ngrp=2 nvec=2 off=%zero_off2
+SME_ZERO_ROWS  11000000 000011 011 .. 0000000000 0..   &sme_zero rs=%w_slice ngrp=4 nvec=2 off=%zero_off2
+SME_ZERO_ROWS  11000000 000011 101 .. 0000000000 0..   &sme_zero rs=%w_slice ngrp=1 nvec=4 off=%zero_off2
+SME_ZERO_ROWS  11000000 000011 110 .. 0000000000 00.   &sme_zero rs=%w_slice ngrp=2 nvec=4 off=%zero_off1
+SME_ZERO_ROWS  11000000 000011 111 .. 0000000000 00.   &sme_zero rs=%w_slice ngrp=4 nvec=4 off=%zero_off1
+
+# Look up packed vector indices in ZT0.
+SME_LUT        11000000 110011 index:4 esz:2 00 rn:5 rd:5 &sme_lut width=2 nreg=1 strided=0 pair=0
+SME_LUT        11000000 1100101 index:3 esz:2 00 rn:5 rd:5 &sme_lut width=4 nreg=1 strided=0 pair=0
+SME_LUT        11000000 100011 index:3 1 esz:2 00 rn:5 .... 0 &sme_lut rd=%rd_pair width=2 nreg=2 strided=0 pair=0
+SME_LUT        11000000 1000101 index:2 1 esz:2 00 rn:5 .... 0 &sme_lut rd=%rd_pair width=4 nreg=2 strided=0 pair=0
+SME_LUT        11000000 100011 index:2 10 esz:2 00 rn:5 ... 00 &sme_lut rd=%rd_quad width=2 nreg=4 strided=0 pair=0
+SME_LUT        11000000 1000101 index:1 10 01 00 rn:5 ... 00 &sme_lut rd=%rd_quad esz=1 width=4 nreg=4 strided=0 pair=0
+SME_LUT        11000000 1000101 index:1 10 10 00 rn:5 ... 00 &sme_lut rd=%rd_quad esz=2 width=4 nreg=4 strided=0 pair=0
+SME_LUT        11000000 1000101 1 00 00 00 ....0 ... 00 &sme_lut rd=%rd_quad rn=%rn_pair esz=0 width=4 nreg=4 strided=0 pair=1 index=0
+SME_LUT        11000000 100111 index:3 1 0 esz:1 00 rn:5 rd:5 &sme_lut width=2 nreg=2 strided=1 pair=0
+SME_LUT        11000000 1001101 index:2 1 0 esz:1 00 rn:5 rd:5 &sme_lut width=4 nreg=2 strided=1 pair=0
+SME_LUT        11000000 100111 index:2 10 0 esz:1 00 rn:5 rd:5 &sme_lut width=2 nreg=4 strided=1 pair=0
+SME_LUT        11000000 1001101 index:1 10 01 00 rn:5 rd:5 &sme_lut width=4 nreg=4 strided=1 pair=0 esz=1
+SME_LUT        11000000 1001101 1 00 00 00 ....0 rd:5 &sme_lut rn=%rn_pair esz=0 width=4 nreg=4 strided=1 pair=1 index=0
+
+# Add a vector to rows or columns of a tile.
+SME_ADDA       11000000 10 01000 v:1 pm:3 pn:3 zn:5 000 zad:2 esz=2
+SME_ADDA       11000000 11 01000 v:1 pm:3 pn:3 zn:5 00 zad:3 esz=3
+
+@prod16 ........ ... zm:5 pm:3 pn:3 zn:5 sub:1 ... zad:1 &sme_product esz=1 size=1 uns_n=0 uns_m=0
+@prod32 ........ ... zm:5 pm:3 pn:3 zn:5 sub:1 .. zad:2 &sme_product esz=2 uns_n=0 uns_m=0
+@prod64 ........ ... zm:5 pm:3 pn:3 zn:5 sub:1 . zad:3 &sme_product esz=3 size=3 uns_n=0 uns_m=0
+
+SME_FMOPA      10000001 100 ..... ... ... ..... . 100 . @prod16
+SME_BFMOPA     10000001 101 ..... ... ... ..... . 100 . @prod16
+SME_FMOPA      10000000 100 ..... ... ... ..... . 00 .. @prod32 size=2
+SME_FMOPA      10000000 110 ..... ... ... ..... . 0 ... @prod64
+SME_FMOPA      10000001 101 ..... ... ... ..... . 00 .. @prod32 size=1
+SME_BFMOPA     10000001 100 ..... ... ... ..... . 00 .. @prod32 size=1
+SME_FMOPA_FP8  10000000 101 zm:5 pm:3 pn:3 zn:5 0 00 zad:2   &sme_product esz=2 size=0 sub=0 uns_n=0 uns_m=0
+SME_FMOPA_FP8  10000000 101 zm:5 pm:3 pn:3 zn:5 0100 zad:1   &sme_product esz=1 size=0 sub=0 uns_n=0 uns_m=0
+
+# Widening integer and bit outer products.
+SME_IMOPA      1010000 uns_n:1 10 uns_m:1 zm:5 pm:3 pn:3 zn:5 sub:1 00 zad:2 &sme_product esz=2 size=0
+SME_IMOPA      1010000 uns_n:1 11 uns_m:1 zm:5 pm:3 pn:3 zn:5 sub:1 0 zad:3 &sme_product esz=3 size=1
+SME_IMOPA      1010000 uns_n:1 10 0 zm:5 pm:3 pn:3 zn:5 sub:1 10 zad:2 &sme_product esz=2 size=1 uns_m=-1
+SME_BMOPA      1000000 0 10 0 zm:5 pm:3 pn:3 zn:5 sub:1 10 zad:2 &sme_product esz=2 size=2 uns_n=0 uns_m=0
+
+# Move between Z vectors and horizontal or vertical ZA slices.
+SME_TILE_MOVE  11000000 00 00000 0 v:1 .. pg:3 zr:5 0 off:4 &sme_move rs=%w_slice esz=0 za=0 to_vec=0 nreg=1 clear=0
+SME_TILE_MOVE  11000000 01 00000 0 v:1 .. pg:3 zr:5 0 za:1 off:3 &sme_move rs=%w_slice esz=1 to_vec=0 nreg=1 clear=0
+SME_TILE_MOVE  11000000 10 00000 0 v:1 .. pg:3 zr:5 0 za:2 off:2 &sme_move rs=%w_slice esz=2 to_vec=0 nreg=1 clear=0
+SME_TILE_MOVE  11000000 11 00000 0 v:1 .. pg:3 zr:5 0 za:3 off:1 &sme_move rs=%w_slice esz=3 to_vec=0 nreg=1 clear=0
+SME_TILE_MOVE  11000000 11 00000 1 v:1 .. pg:3 zr:5 0 za:4 &sme_move rs=%w_slice esz=4 off=0 to_vec=0 nreg=1 clear=0
+SME_TILE_MOVE  11000000 00 00001 0 v:1 .. pg:3 0 off:4 zr:5 &sme_move rs=%w_slice esz=0 za=0 to_vec=1 nreg=1 clear=0
+SME_TILE_MOVE  11000000 01 00001 0 v:1 .. pg:3 0 za:1 off:3 zr:5 &sme_move rs=%w_slice esz=1 to_vec=1 nreg=1 clear=0
+SME_TILE_MOVE  11000000 10 00001 0 v:1 .. pg:3 0 za:2 off:2 zr:5 &sme_move rs=%w_slice esz=2 to_vec=1 nreg=1 clear=0
+SME_TILE_MOVE  11000000 11 00001 0 v:1 .. pg:3 0 za:3 off:1 zr:5 &sme_move rs=%w_slice esz=3 to_vec=1 nreg=1 clear=0
+SME_TILE_MOVE  11000000 11 00001 1 v:1 .. pg:3 0 za:4 zr:5 &sme_move rs=%w_slice esz=4 off=0 to_vec=1 nreg=1 clear=0
+SME_TILE_MOVE  11000000 00 00010 0 v:1 .. 000 zr:4 0 00 off:3 &sme_move rs=%w_slice esz=0 za=0 to_vec=0 nreg=2 clear=0 pg=-1
+SME_TILE_MOVE  11000000 01 00010 0 v:1 .. 000 zr:4 0 00 za:1 off:2 &sme_move rs=%w_slice esz=1 to_vec=0 nreg=2 clear=0 pg=-1
+SME_TILE_MOVE  11000000 10 00010 0 v:1 .. 000 zr:4 0 00 za:2 off:1 &sme_move rs=%w_slice esz=2 to_vec=0 nreg=2 clear=0 pg=-1
+SME_TILE_MOVE  11000000 11 00010 0 v:1 .. 000 zr:4 0 00 za:3 &sme_move rs=%w_slice esz=3 off=0 to_vec=0 nreg=2 clear=0 pg=-1
+SME_TILE_MOVE  11000000 00 00011 0 v:1 .. 000 00 off:3 zr:4 0 &sme_move rs=%w_slice esz=0 za=0 to_vec=1 nreg=2 clear=0 pg=-1
+SME_TILE_MOVE  11000000 01 00011 0 v:1 .. 000 00 za:1 off:2 zr:4 0 &sme_move rs=%w_slice esz=1 to_vec=1 nreg=2 clear=0 pg=-1
+SME_TILE_MOVE  11000000 10 00011 0 v:1 .. 000 00 za:2 off:1 zr:4 0 &sme_move rs=%w_slice esz=2 to_vec=1 nreg=2 clear=0 pg=-1
+SME_TILE_MOVE  11000000 11 00011 0 v:1 .. 000 00 za:3 zr:4 0 &sme_move rs=%w_slice esz=3 off=0 to_vec=1 nreg=2 clear=0 pg=-1
+SME_TILE_MOVE  11000000 00 00010 0 v:1 .. 001 zr:3 00 000 off:2 &sme_move rs=%w_slice esz=0 za=0 to_vec=0 nreg=4 clear=0 pg=-1
+SME_TILE_MOVE  11000000 01 00010 0 v:1 .. 001 zr:3 00 000 za:1 off:1 &sme_move rs=%w_slice esz=1 to_vec=0 nreg=4 clear=0 pg=-1
+SME_TILE_MOVE  11000000 10 00010 0 v:1 .. 001 zr:3 00 000 za:2 &sme_move rs=%w_slice esz=2 off=0 to_vec=0 nreg=4 clear=0 pg=-1
+SME_TILE_MOVE  11000000 11 00010 0 v:1 .. 001 zr:3 00 00 za:3 &sme_move rs=%w_slice esz=3 off=0 to_vec=0 nreg=4 clear=0 pg=-1
+SME_TILE_MOVE  11000000 00 00011 0 v:1 .. 001 000 off:2 zr:3 00 &sme_move rs=%w_slice esz=0 za=0 to_vec=1 nreg=4 clear=0 pg=-1
+SME_TILE_MOVE  11000000 01 00011 0 v:1 .. 001 000 za:1 off:1 zr:3 00 &sme_move rs=%w_slice esz=1 to_vec=1 nreg=4 clear=0 pg=-1
+SME_TILE_MOVE  11000000 10 00011 0 v:1 .. 001 000 za:2 zr:3 00 &sme_move rs=%w_slice esz=2 off=0 to_vec=1 nreg=4 clear=0 pg=-1
+SME_TILE_MOVE  11000000 11 00011 0 v:1 .. 001 00 za:3 zr:3 00 &sme_move rs=%w_slice esz=3 off=0 to_vec=1 nreg=4 clear=0 pg=-1
+SME_TILE_MOVE  11000000 00 00001 0 v:1 .. 0001 off:4 zr:5 &sme_move rs=%w_slice esz=0 za=0 to_vec=1 nreg=1 clear=1 pg=-1
+SME_TILE_MOVE  11000000 01 00001 0 v:1 .. 0001 za:1 off:3 zr:5 &sme_move rs=%w_slice esz=1 to_vec=1 nreg=1 clear=1 pg=-1
+SME_TILE_MOVE  11000000 10 00001 0 v:1 .. 0001 za:2 off:2 zr:5 &sme_move rs=%w_slice esz=2 to_vec=1 nreg=1 clear=1 pg=-1
+SME_TILE_MOVE  11000000 11 00001 0 v:1 .. 0001 za:3 off:1 zr:5 &sme_move rs=%w_slice esz=3 to_vec=1 nreg=1 clear=1 pg=-1
+SME_TILE_MOVE  11000000 11 00001 1 v:1 .. 0001 za:4 zr:5 &sme_move rs=%w_slice esz=4 off=0 to_vec=1 nreg=1 clear=1 pg=-1
+SME_TILE_MOVE  11000000 00 00011 0 v:1 .. 00010 off:3 zr:4 0 &sme_move rs=%w_slice esz=0 za=0 to_vec=1 nreg=2 clear=1 pg=-1
+SME_TILE_MOVE  11000000 01 00011 0 v:1 .. 00010 za:1 off:2 zr:4 0 &sme_move rs=%w_slice esz=1 to_vec=1 nreg=2 clear=1 pg=-1
+SME_TILE_MOVE  11000000 10 00011 0 v:1 .. 00010 za:2 off:1 zr:4 0 &sme_move rs=%w_slice esz=2 to_vec=1 nreg=2 clear=1 pg=-1
+SME_TILE_MOVE  11000000 11 00011 0 v:1 .. 00010 za:3 zr:4 0 &sme_move rs=%w_slice esz=3 off=0 to_vec=1 nreg=2 clear=1 pg=-1
+SME_TILE_MOVE  11000000 00 00011 0 v:1 .. 001100 off:2 zr:3 00 &sme_move rs=%w_slice esz=0 za=0 to_vec=1 nreg=4 clear=1 pg=-1
+SME_TILE_MOVE  11000000 01 00011 0 v:1 .. 001100 za:1 off:1 zr:3 00 &sme_move rs=%w_slice esz=1 to_vec=1 nreg=4 clear=1 pg=-1
+SME_TILE_MOVE  11000000 10 00011 0 v:1 .. 001100 za:2 zr:3 00 &sme_move rs=%w_slice esz=2 off=0 to_vec=1 nreg=4 clear=1 pg=-1
+SME_TILE_MOVE  11000000 11 00011 0 v:1 .. 00110 za:3 zr:3 00 &sme_move rs=%w_slice esz=3 off=0 to_vec=1 nreg=4 clear=1 pg=-1
+
+# Move whole rows between ZA and a vector group.
+SME_ARRAY_MOVE 11000000 00 00010 00 .. 010 zr:4 000 off:3 &sme_array rs=%w_slice to_vec=0 nreg=2 clear=0
+SME_ARRAY_MOVE 11000000 00 00010 00 .. 011 zr:3 0000 off:3 &sme_array rs=%w_slice to_vec=0 nreg=4 clear=0
+SME_ARRAY_MOVE 11000000 00 00011 00 .. 010 00 off:3 zr:4 0 &sme_array rs=%w_slice to_vec=1 nreg=2 clear=0
+SME_ARRAY_MOVE 11000000 00 00011 00 .. 011 00 off:3 zr:3 00 &sme_array rs=%w_slice to_vec=1 nreg=4 clear=0
+SME_ARRAY_MOVE 11000000 00000110 0 .. 01010 off:3 zr:4 0 &sme_array rs=%w_slice to_vec=1 nreg=2 clear=1
+SME_ARRAY_MOVE 11000000 00000110 0 .. 01110 off:3 zr:3 00 &sme_array rs=%w_slice to_vec=1 nreg=4 clear=1
+
+# Predicated loads and stores of individual tile slices.
+SME_TILE_MEM   1110000 0 00 st:1 rm:5 v:1 .. pg:3 rn:5 0 off:4 &sme_mem rs=%w_slice esz=0 za=0
+SME_TILE_MEM   1110000 0 01 st:1 rm:5 v:1 .. pg:3 rn:5 0 za:1 off:3 &sme_mem rs=%w_slice esz=1
+SME_TILE_MEM   1110000 0 10 st:1 rm:5 v:1 .. pg:3 rn:5 0 za:2 off:2 &sme_mem rs=%w_slice esz=2
+SME_TILE_MEM   1110000 0 11 st:1 rm:5 v:1 .. pg:3 rn:5 0 za:3 off:1 &sme_mem rs=%w_slice esz=3
+SME_TILE_MEM   1110000 1 11 st:1 rm:5 v:1 .. pg:3 rn:5 0 za:4 &sme_mem rs=%w_slice esz=4 off=0
+
+# SME2 multi-vector data processing.
+%rd_x2 1:4 !function=sme_twice
+%rd_x4 2:3 !function=sme_four_times
+%rn_x2 6:4 !function=sme_twice
+%rn_x4 7:3 !function=sme_four_times
+%rm_x2 17:4 !function=sme_twice
+%rm_x4 18:3 !function=sme_four_times
+%wide_shift 22:1 16:5
+
+&sme_group rd rn rm esz nreg multi op
+&sme_narrow rd rn nreg bits imm mode interleave
+&sme_precision rd rn widen interleave bf
+&sme_zconvert rd rn op nreg
+&sme_fp8 rd rn esz nreg widen interleave bf second
+
+@group_21 ........ esz:2 .. rm:4 ....0. ..... .... . &sme_group nreg=2 rd=%rd_x2 rn=%rd_x2 multi=0
+@group_41 ........ esz:2 .. rm:4 ....1. ..... ...0 . &sme_group nreg=4 rd=%rd_x4 rn=%rd_x4 multi=0
+@group_22 ........ esz:2 . ....0 ....0. ..... .... . &sme_group nreg=2 rd=%rd_x2 rn=%rd_x2 rm=%rm_x2 multi=1
+@group_44 ........ esz:2 . ...00 ....1. ..... ...0 . &sme_group nreg=4 rd=%rd_x4 rn=%rd_x4 rm=%rm_x4 multi=1
+
+SME_VEC_INT   1100000 1 .. 10 .... 1010.0 00000 .... 0 @group_21 op=0
+SME_VEC_INT   1100000 1 .. 10 .... 1010.0 00000 .... 0 @group_41 op=0
+SME_VEC_INT   1100000 1 .. 10 .... 1010.0 00000 .... 1 @group_21 op=1
+SME_VEC_INT   1100000 1 .. 10 .... 1010.0 00000 .... 1 @group_41 op=1
+SME_VEC_INT   1100000 1 .. 10 .... 1010.0 00001 .... 0 @group_21 op=2
+SME_VEC_INT   1100000 1 .. 10 .... 1010.0 00001 .... 0 @group_41 op=2
+SME_VEC_INT   1100000 1 .. 10 .... 1010.0 00001 .... 1 @group_21 op=3
+SME_VEC_INT   1100000 1 .. 10 .... 1010.0 00001 .... 1 @group_41 op=3
+SME_VEC_FP    1100000 1 .. 10 .... 1010.0 01000 .... 0 @group_21 op=4
+SME_VEC_FP    1100000 1 .. 10 .... 1010.0 01000 .... 0 @group_41 op=4
+SME_VEC_FP    1100000 1 .. 10 .... 1010.0 01000 .... 1 @group_21 op=5
+SME_VEC_FP    1100000 1 .. 10 .... 1010.0 01000 .... 1 @group_41 op=5
+SME_VEC_FP    1100000 1 .. 10 .... 1010.0 01001 .... 0 @group_21 op=6
+SME_VEC_FP    1100000 1 .. 10 .... 1010.0 01001 .... 0 @group_41 op=6
+SME_VEC_FP    1100000 1 .. 10 .... 1010.0 01001 .... 1 @group_21 op=7
+SME_VEC_FP    1100000 1 .. 10 .... 1010.0 01001 .... 1 @group_41 op=7
+SME_VEC_INT   1100000 1 .. 10 .... 1010.0 10001 .... 0 @group_21 op=5
+SME_VEC_INT   1100000 1 .. 10 .... 1010.0 10001 .... 0 @group_41 op=5
+SME_VEC_INT   1100000 1 .. 10 .... 1010.0 10001 .... 1 @group_21 op=6
+SME_VEC_INT   1100000 1 .. 10 .... 1010.0 10001 .... 1 @group_41 op=6
+SME_VEC_INT   1100000 1 .. 10 .... 1010.0 11000 .... 0 @group_21 op=4
+SME_VEC_INT   1100000 1 .. 10 .... 1010.0 11000 .... 0 @group_41 op=4
+SME_VEC_INT   1100000 1 .. 10 .... 1010.1 00000 .... 0 @group_21 op=7
+SME_VEC_INT   1100000 1 .. 10 .... 1010.1 00000 .... 0 @group_41 op=7
+SME_VEC_FP    1100000 1 .. 10 .... 1010.0 01100 .... 0 @group_21 op=10
+SME_VEC_FP    1100000 1 .. 10 .... 1010.0 01100 .... 0 @group_41 op=10
+SME_VEC_FP    1100000 1 esz:2 1 rm:4 0 111010 ....0 ....0 &sme_group rd=%rd_x2 rn=%rn_x2 nreg=2 multi=0 op=0
+SME_VEC_FP    1100000 1 esz:2 1 rm:4 1 111010 ...00 ...00 &sme_group rd=%rd_x4 rn=%rn_x4 nreg=4 multi=0 op=0
+SME_VEC_INT   1100000 1 .. 1 ..... 1011.0 00000 .... 0 @group_22 op=0
+SME_VEC_INT   1100000 1 .. 1 ..... 1011.0 00000 .... 0 @group_44 op=0
+SME_VEC_INT   1100000 1 .. 1 ..... 1011.0 00000 .... 1 @group_22 op=1
+SME_VEC_INT   1100000 1 .. 1 ..... 1011.0 00000 .... 1 @group_44 op=1
+SME_VEC_INT   1100000 1 .. 1 ..... 1011.0 00001 .... 0 @group_22 op=2
+SME_VEC_INT   1100000 1 .. 1 ..... 1011.0 00001 .... 0 @group_44 op=2
+SME_VEC_INT   1100000 1 .. 1 ..... 1011.0 00001 .... 1 @group_22 op=3
+SME_VEC_INT   1100000 1 .. 1 ..... 1011.0 00001 .... 1 @group_44 op=3
+SME_VEC_FP    1100000 1 .. 1 ..... 1011.0 01000 .... 0 @group_22 op=4
+SME_VEC_FP    1100000 1 .. 1 ..... 1011.0 01000 .... 0 @group_44 op=4
+SME_VEC_FP    1100000 1 .. 1 ..... 1011.0 01000 .... 1 @group_22 op=5
+SME_VEC_FP    1100000 1 .. 1 ..... 1011.0 01000 .... 1 @group_44 op=5
+SME_VEC_FP    1100000 1 .. 1 ..... 1011.0 01001 .... 0 @group_22 op=6
+SME_VEC_FP    1100000 1 .. 1 ..... 1011.0 01001 .... 0 @group_44 op=6
+SME_VEC_FP    1100000 1 .. 1 ..... 1011.0 01001 .... 1 @group_22 op=7
+SME_VEC_FP    1100000 1 .. 1 ..... 1011.0 01001 .... 1 @group_44 op=7
+SME_VEC_INT   1100000 1 .. 1 ..... 1011.0 10001 .... 0 @group_22 op=5
+SME_VEC_INT   1100000 1 .. 1 ..... 1011.0 10001 .... 0 @group_44 op=5
+SME_VEC_INT   1100000 1 .. 1 ..... 1011.0 10001 .... 1 @group_22 op=6
+SME_VEC_INT   1100000 1 .. 1 ..... 1011.0 10001 .... 1 @group_44 op=6
+SME_VEC_INT   1100000 1 .. 1 ..... 1011.1 00000 .... 0 @group_22 op=7
+SME_VEC_INT   1100000 1 .. 1 ..... 1011.1 00000 .... 0 @group_44 op=7
+SME_VEC_FP    1100000 1 .. 1 ..... 1011.0 01010 .... 0 @group_22 op=8
+SME_VEC_FP    1100000 1 .. 1 ..... 1011.0 01010 .... 0 @group_44 op=8
+SME_VEC_FP    1100000 1 .. 1 ..... 1011.0 01010 .... 1 @group_22 op=9
+SME_VEC_FP    1100000 1 .. 1 ..... 1011.0 01010 .... 1 @group_44 op=9
+SME_VEC_FP    1100000 1 .. 1 ..... 1011.0 01100 .... 0 @group_22 op=10
+SME_VEC_FP    1100000 1 .. 1 ..... 1011.0 01100 .... 0 @group_44 op=10
+SME_VEC_FP    1100000 1 esz:2 1 ....0 111001 ....0 ....0 &sme_group rd=%rd_x2 rn=%rn_x2 nreg=2 multi=1 rm=%rm_x2 op=0
+SME_VEC_FP    1100000 1 esz:2 1 ...01 111001 ...00 ...00 &sme_group rd=%rd_x4 rn=%rn_x4 nreg=4 multi=1 rm=%rm_x4 op=0
+SME_CLAMP     11000001 esz:2 1 rm:5 110000 rn:5 .... 0 &sme_group rd=%rd_x2 nreg=2 multi=0 op=2
+SME_CLAMP     11000001 esz:2 1 rm:5 110010 rn:5 ...0 0 &sme_group rd=%rd_x4 nreg=4 multi=0 op=2
+SME_CLAMP     11000001 esz:2 1 rm:5 110001 rn:5 .... 0 &sme_group rd=%rd_x2 nreg=2 multi=0 op=0
+SME_CLAMP     11000001 esz:2 1 rm:5 110011 rn:5 ...0 0 &sme_group rd=%rd_x4 nreg=4 multi=0 op=0
+SME_CLAMP     11000001 esz:2 1 rm:5 110001 rn:5 .... 1 &sme_group rd=%rd_x2 nreg=2 multi=0 op=1
+SME_CLAMP     11000001 esz:2 1 rm:5 110011 rn:5 ...0 1 &sme_group rd=%rd_x4 nreg=4 multi=0 op=1
+SME_VEC_SEL   11000001 esz:2 1 ....0 100 pg:3 ....0 ....0 nreg=2 rd=%rd_x2 rn=%rn_x2 rm=%rm_x2
+SME_VEC_SEL   11000001 esz:2 1 ...01 100 pg:3 ...00 ...00 nreg=4 rd=%rd_x4 rn=%rn_x4 rm=%rm_x4
+SME_PRECISION 11000001 011 00000 111000 ....0 rd:5 rn=%rn_x2 &sme_precision widen=0 interleave=0 bf=1
+SME_PRECISION 11000001 011 00000 111000 ....1 rd:5 rn=%rn_x2 &sme_precision widen=0 interleave=1 bf=1
+SME_PRECISION 11000001 001 00000 111000 ....0 rd:5 rn=%rn_x2 &sme_precision widen=0 interleave=0 bf=0
+SME_PRECISION 11000001 001 00000 111000 ....1 rd:5 rn=%rn_x2 &sme_precision widen=0 interleave=1 bf=0
+SME_PRECISION 11000001 101 00000 111000 rn:5 ....0 rd=%rd_x2 &sme_precision widen=1 interleave=0 bf=0
+SME_PRECISION 11000001 101 00000 111000 rn:5 ....1 rd=%rd_x2 &sme_precision widen=1 interleave=1 bf=0
+SME_ZCONVERT  11000001 001 00001 111000 ....0 ....0 &sme_zconvert rd=%rd_x2 rn=%rn_x2 nreg=2 op=0
+SME_ZCONVERT  11000001 001 10001 111000 ...00 ...00 &sme_zconvert rd=%rd_x4 rn=%rn_x4 nreg=4 op=0
+SME_ZCONVERT  11000001 001 00001 111000 ....1 ....0 &sme_zconvert rd=%rd_x2 rn=%rn_x2 nreg=2 op=1
+SME_ZCONVERT  11000001 001 10001 111000 ...01 ...00 &sme_zconvert rd=%rd_x4 rn=%rn_x4 nreg=4 op=1
+SME_ZCONVERT  11000001 001 00010 111000 ....0 ....0 &sme_zconvert rd=%rd_x2 rn=%rn_x2 nreg=2 op=2
+SME_ZCONVERT  11000001 001 10010 111000 ...00 ...00 &sme_zconvert rd=%rd_x4 rn=%rn_x4 nreg=4 op=2
+SME_ZCONVERT  11000001 001 00010 111000 ....1 ....0 &sme_zconvert rd=%rd_x2 rn=%rn_x2 nreg=2 op=3
+SME_ZCONVERT  11000001 001 10010 111000 ...01 ...00 &sme_zconvert rd=%rd_x4 rn=%rn_x4 nreg=4 op=3
+SME_ZCONVERT  11000001 101 01000 111000 ....0 ....0 &sme_zconvert rd=%rd_x2 rn=%rn_x2 nreg=2 op=4
+SME_ZCONVERT  11000001 101 11000 111000 ...00 ...00 &sme_zconvert rd=%rd_x4 rn=%rn_x4 nreg=4 op=4
+SME_ZCONVERT  11000001 101 01001 111000 ....0 ....0 &sme_zconvert rd=%rd_x2 rn=%rn_x2 nreg=2 op=5
+SME_ZCONVERT  11000001 101 11001 111000 ...00 ...00 &sme_zconvert rd=%rd_x4 rn=%rn_x4 nreg=4 op=5
+SME_ZCONVERT  11000001 101 01010 111000 ....0 ....0 &sme_zconvert rd=%rd_x2 rn=%rn_x2 nreg=2 op=6
+SME_ZCONVERT  11000001 101 11010 111000 ...00 ...00 &sme_zconvert rd=%rd_x4 rn=%rn_x4 nreg=4 op=6
+SME_ZCONVERT  11000001 101 01100 111000 ....0 ....0 &sme_zconvert rd=%rd_x2 rn=%rn_x2 nreg=2 op=7
+SME_ZCONVERT  11000001 101 11100 111000 ...00 ...00 &sme_zconvert rd=%rd_x4 rn=%rn_x4 nreg=4 op=7
+SME_NARROW    11000001 001 00011 111000 ....0 rd:5 imm=-1 &sme_narrow rn=%rn_x2 nreg=2 bits=16 mode=1 interleave=0
+SME_NARROW    11000001 001 00011 111000 ....1 rd:5 imm=-1 &sme_narrow rn=%rn_x2 nreg=2 bits=16 mode=2 interleave=0
+SME_NARROW    11000001 011 00011 111000 ....0 rd:5 imm=-1 &sme_narrow rn=%rn_x2 nreg=2 bits=16 mode=3 interleave=0
+SME_NARROW    11000001 001 10011 111000 ...00 rd:5 imm=-1 &sme_narrow rn=%rn_x4 nreg=4 bits=8 mode=1 interleave=0
+SME_NARROW    11000001 001 10011 111000 ...01 rd:5 imm=-1 &sme_narrow rn=%rn_x4 nreg=4 bits=8 mode=2 interleave=0
+SME_NARROW    11000001 011 10011 111000 ...00 rd:5 imm=-1 &sme_narrow rn=%rn_x4 nreg=4 bits=8 mode=3 interleave=0
+SME_NARROW    11000001 101 10011 111000 ...00 rd:5 imm=-1 &sme_narrow rn=%rn_x4 nreg=4 bits=16 mode=1 interleave=0
+SME_NARROW    11000001 101 10011 111000 ...01 rd:5 imm=-1 &sme_narrow rn=%rn_x4 nreg=4 bits=16 mode=2 interleave=0
+SME_NARROW    11000001 111 10011 111000 ...00 rd:5 imm=-1 &sme_narrow rn=%rn_x4 nreg=4 bits=16 mode=3 interleave=0
+SME_NARROW    11000001 001 10011 111000 ...10 rd:5 imm=-1 &sme_narrow rn=%rn_x4 nreg=4 bits=8 mode=1 interleave=1
+SME_NARROW    11000001 001 10011 111000 ...11 rd:5 imm=-1 &sme_narrow rn=%rn_x4 nreg=4 bits=8 mode=2 interleave=1
+SME_NARROW    11000001 011 10011 111000 ...10 rd:5 imm=-1 &sme_narrow rn=%rn_x4 nreg=4 bits=8 mode=3 interleave=1
+SME_NARROW    11000001 101 10011 111000 ...10 rd:5 imm=-1 &sme_narrow rn=%rn_x4 nreg=4 bits=16 mode=1 interleave=1
+SME_NARROW    11000001 101 10011 111000 ...11 rd:5 imm=-1 &sme_narrow rn=%rn_x4 nreg=4 bits=16 mode=2 interleave=1
+SME_NARROW    11000001 111 10011 111000 ...10 rd:5 imm=-1 &sme_narrow rn=%rn_x4 nreg=4 bits=16 mode=3 interleave=1
+SME_UNPACK    11000001 011 00101 111000 rn:5 ....0 rd=%rd_x2 nreg=2 esz=0 uns=0
+SME_UNPACK    11000001 101 00101 111000 rn:5 ....0 rd=%rd_x2 nreg=2 esz=1 uns=0
+SME_UNPACK    11000001 111 00101 111000 rn:5 ....0 rd=%rd_x2 nreg=2 esz=2 uns=0
+SME_UNPACK    11000001 011 00101 111000 rn:5 ....1 rd=%rd_x2 nreg=2 esz=0 uns=1
+SME_UNPACK    11000001 101 00101 111000 rn:5 ....1 rd=%rd_x2 nreg=2 esz=1 uns=1
+SME_UNPACK    11000001 111 00101 111000 rn:5 ....1 rd=%rd_x2 nreg=2 esz=2 uns=1
+SME_UNPACK    11000001 011 10101 111000 ....0 ...00 rn=%rn_x2 rd=%rd_x4 nreg=4 esz=0 uns=0
+SME_UNPACK    11000001 101 10101 111000 ....0 ...00 rn=%rn_x2 rd=%rd_x4 nreg=4 esz=1 uns=0
+SME_UNPACK    11000001 111 10101 111000 ....0 ...00 rn=%rn_x2 rd=%rd_x4 nreg=4 esz=2 uns=0
+SME_UNPACK    11000001 011 10101 111000 ....0 ...01 rn=%rn_x2 rd=%rd_x4 nreg=4 esz=0 uns=1
+SME_UNPACK    11000001 101 10101 111000 ....0 ...01 rn=%rn_x2 rd=%rd_x4 nreg=4 esz=1 uns=1
+SME_UNPACK    11000001 111 10101 111000 ....0 ...01 rn=%rn_x2 rd=%rd_x4 nreg=4 esz=2 uns=1
+SME_FP8_CVT   11000001 001 00110 111000 rn:5 ....0 rd=%rd_x2 &sme_fp8 nreg=2 esz=1 widen=1 interleave=0 bf=0 second=0
+SME_FP8_CVT   11000001 101 00110 111000 rn:5 ....0 rd=%rd_x2 &sme_fp8 nreg=2 esz=1 widen=1 interleave=0 bf=0 second=1
+SME_FP8_CVT   11000001 001 00110 111000 rn:5 ....1 rd=%rd_x2 &sme_fp8 nreg=2 esz=1 widen=1 interleave=1 bf=0 second=0
+SME_FP8_CVT   11000001 101 00110 111000 rn:5 ....1 rd=%rd_x2 &sme_fp8 nreg=2 esz=1 widen=1 interleave=1 bf=0 second=1
+SME_FP8_CVT   11000001 011 00110 111000 rn:5 ....0 rd=%rd_x2 &sme_fp8 nreg=2 esz=1 widen=1 interleave=0 bf=1 second=0
+SME_FP8_CVT   11000001 111 00110 111000 rn:5 ....0 rd=%rd_x2 &sme_fp8 nreg=2 esz=1 widen=1 interleave=0 bf=1 second=1
+SME_FP8_CVT   11000001 011 00110 111000 rn:5 ....1 rd=%rd_x2 &sme_fp8 nreg=2 esz=1 widen=1 interleave=1 bf=1 second=0
+SME_FP8_CVT   11000001 111 00110 111000 rn:5 ....1 rd=%rd_x2 &sme_fp8 nreg=2 esz=1 widen=1 interleave=1 bf=1 second=1
+SME_FP8_CVT   11000001 001 00100 111000 ....0 rd:5 rn=%rn_x2 &sme_fp8 nreg=2 esz=1 widen=0 interleave=0 bf=0 second=0
+SME_FP8_CVT   11000001 001 10100 111000 ...00 rd:5 rn=%rn_x4 &sme_fp8 nreg=4 esz=2 widen=0 interleave=0 bf=0 second=0
+SME_FP8_CVT   11000001 001 10100 111000 ...01 rd:5 rn=%rn_x4 &sme_fp8 nreg=4 esz=2 widen=0 interleave=1 bf=0 second=0
+SME_ZIP       11000001 esz:2 1 10110 111000 ...00 ... 00 rd=%rd_x4 rn=%rn_x4 rm=0 nreg=4 unzip=0
+SME_ZIP       11000001 001 10111 111000 ...00 ... 00 esz=4 rd=%rd_x4 rn=%rn_x4 rm=0 nreg=4 unzip=0
+SME_ZIP       11000001 esz:2 1 10110 111000 ...00 ... 10 rd=%rd_x4 rn=%rn_x4 rm=0 nreg=4 unzip=1
+SME_ZIP       11000001 001 10111 111000 ...00 ... 10 esz=4 rd=%rd_x4 rn=%rn_x4 rm=0 nreg=4 unzip=1
+SME_NARROW    11000001 1110 imm:4 110101 ....0 rd:5 &sme_narrow rn=%rn_x2 nreg=2 bits=16 mode=1 interleave=0
+SME_NARROW    11000001 1110 imm:4 110101 ....1 rd:5 &sme_narrow rn=%rn_x2 nreg=2 bits=16 mode=2 interleave=0
+SME_NARROW    11000001 1111 imm:4 110101 ....0 rd:5 &sme_narrow rn=%rn_x2 nreg=2 bits=16 mode=3 interleave=0
+SME_NARROW    11000001 011 imm:5 110110 ...00 rd:5 &sme_narrow rn=%rn_x4 nreg=4 bits=8 mode=1 interleave=0
+SME_NARROW    11000001 1.1 ..... 110110 ...00 rd:5 imm=%wide_shift &sme_narrow rn=%rn_x4 nreg=4 bits=16 mode=1 interleave=0
+SME_NARROW    11000001 011 imm:5 110110 ...01 rd:5 &sme_narrow rn=%rn_x4 nreg=4 bits=8 mode=2 interleave=0
+SME_NARROW    11000001 1.1 ..... 110110 ...01 rd:5 imm=%wide_shift &sme_narrow rn=%rn_x4 nreg=4 bits=16 mode=2 interleave=0
+SME_NARROW    11000001 011 imm:5 110110 ...10 rd:5 &sme_narrow rn=%rn_x4 nreg=4 bits=8 mode=3 interleave=0
+SME_NARROW    11000001 1.1 ..... 110110 ...10 rd:5 imm=%wide_shift &sme_narrow rn=%rn_x4 nreg=4 bits=16 mode=3 interleave=0
+SME_NARROW    11000001 011 imm:5 110111 ...00 rd:5 &sme_narrow rn=%rn_x4 nreg=4 bits=8 mode=1 interleave=1
+SME_NARROW    11000001 1.1 ..... 110111 ...00 rd:5 imm=%wide_shift &sme_narrow rn=%rn_x4 nreg=4 bits=16 mode=1 interleave=1
+SME_NARROW    11000001 011 imm:5 110111 ...01 rd:5 &sme_narrow rn=%rn_x4 nreg=4 bits=8 mode=2 interleave=1
+SME_NARROW    11000001 1.1 ..... 110111 ...01 rd:5 imm=%wide_shift &sme_narrow rn=%rn_x4 nreg=4 bits=16 mode=2 interleave=1
+SME_NARROW    11000001 011 imm:5 110111 ...10 rd:5 &sme_narrow rn=%rn_x4 nreg=4 bits=8 mode=3 interleave=1
+SME_NARROW    11000001 1.1 ..... 110111 ...10 rd:5 imm=%wide_shift &sme_narrow rn=%rn_x4 nreg=4 bits=16 mode=3 interleave=1
+SME_ZIP       11000001 esz:2 1 rm:5 110100 rn:5 .... 0 rd=%rd_x2 nreg=2 unzip=0
+SME_ZIP       11000001 00 1 rm:5 110101 rn:5 .... 0 rd=%rd_x2 esz=4 nreg=2 unzip=0
+SME_ZIP       11000001 esz:2 1 rm:5 110100 rn:5 .... 1 rd=%rd_x2 nreg=2 unzip=1
+SME_ZIP       11000001 00 1 rm:5 110101 rn:5 .... 1 rd=%rd_x2 esz=4 nreg=2 unzip=1
+
+# ZA array vector arithmetic and accumulation.
+&sme_za_add nreg rn rm rs off esz multi sub fp
+&sme_za_dot nreg rn rm rs off esz multi idx terms uns vertical
+&sme_za_mac nreg rn rm rs off esz multi idx slices uns sub
+%off3_x2 0:3 !function=sme_twice
+%off2_x2 0:2 !function=sme_twice
+%off2_x4 0:2 !function=sme_four_times
+%off1_x4 0:1 !function=sme_four_times
+%idx3_15_10 15:1 10:2
+%idx2_10_2 10:2 2:1
+%idx4_15_10 15:1 10:3
+%idx4_10_1 10:2 1:2
+%idx3_10_1 10:1 1:2
+
+@za_add_azz_nx1_o3 ........ .... rm:4 ...... rn:5 .. off:3 &sme_za_add rs=%w_slice multi=0
+@za_dot_azz_nx1_o3 ........ .... rm:4 ...... rn:5 .. off:3 &sme_za_dot rs=%w_slice idx=-1 multi=0
+@za_mac_azz_nx1_o3x2 ........ ... . rm:4 . .. ... rn:5 .. ... &sme_za_mac off=%off3_x2 rs=%w_slice idx=-1 multi=0
+@za_mac_azz_nx1_o2x2 ........ ... . rm:4 . .. ... rn:5 ... .. &sme_za_mac off=%off2_x2 rs=%w_slice idx=-1 multi=0
+@za_mac_azz_nx1_o2x4 ........ ... . rm:4 . .. ... rn:5 ... .. &sme_za_mac off=%off2_x4 rs=%w_slice idx=-1 multi=0
+@za_mac_azz_nx1_o1x4 ........ ... . rm:4 . .. ... rn:5 .... . &sme_za_mac off=%off1_x4 rs=%w_slice idx=-1 multi=0
+@za_add_azz_2x2_o3 ........ ... ..... . .. ... ..... .. off:3 &sme_za_add nreg=2 rs=%w_slice rn=%rn_x2 rm=%rm_x2 multi=1
+@za_add_azz_4x4_o3 ........ ... ..... . .. ... ..... .. off:3 &sme_za_add nreg=4 rs=%w_slice rn=%rn_x4 rm=%rm_x4 multi=1
+@za_dot_azz_2x2_o3 ........ ... ..... . .. ... ..... .. off:3 &sme_za_dot nreg=2 rs=%w_slice rn=%rn_x2 rm=%rm_x2 idx=-1 multi=1
+@za_dot_azz_4x4_o3 ........ ... ..... . .. ... ..... .. off:3 &sme_za_dot nreg=4 rs=%w_slice rn=%rn_x4 rm=%rm_x4 idx=-1 multi=1
+@za_mac_azz_2x2_o2x2 ........ ... ..... . .. ... ..... ... .. &sme_za_mac nreg=2 rs=%w_slice rn=%rn_x2 rm=%rm_x2 off=%off2_x2 idx=-1 multi=1
+@za_mac_azz_4x4_o2x2 ........ ... ..... . .. ... ..... ... .. &sme_za_mac nreg=4 rs=%w_slice rn=%rn_x4 rm=%rm_x4 off=%off2_x2 idx=-1 multi=1
+@za_mac_azz_2x2_o1x4 ........ ... ..... . .. ... ..... ... .. &sme_za_mac nreg=2 rs=%w_slice rn=%rn_x2 rm=%rm_x2 off=%off1_x4 idx=-1 multi=1
+@za_mac_azz_4x4_o1x4 ........ ... ..... . .. ... ..... ... .. &sme_za_mac nreg=4 rs=%w_slice rn=%rn_x4 rm=%rm_x4 off=%off1_x4 idx=-1 multi=1
+@za_add_az_2x2_o3 ........ ... ..... . .. ... ..... .. off:3 &sme_za_add nreg=2 rs=%w_slice rm=%rn_x2 rn=-1 multi=1
+@za_add_az_4x4_o3 ........ ... ..... . .. ... ..... .. off:3 &sme_za_add nreg=4 rs=%w_slice rm=%rn_x4 rn=-1 multi=1
+@za_dot_azx_2x1_i2_o3 ........ .... rm:4 . .. . idx:2 .... ... off:3 &sme_za_dot nreg=2 rs=%w_slice rn=%rn_x2 multi=0
+@za_dot_azx_4x1_i2_o3 ........ .... rm:4 . .. . idx:2 .... ... off:3 &sme_za_dot nreg=4 rs=%w_slice rn=%rn_x4 multi=0
+@za_dot_azx_2x1_i1_o3 ........ .... rm:4 . .. .. idx:1 .... ... off:3 &sme_za_dot nreg=2 rs=%w_slice rn=%rn_x2 multi=0
+@za_dot_azx_4x1_i1_o3 ........ .... rm:4 . .. .. idx:1 .... ... off:3 &sme_za_dot nreg=4 rs=%w_slice rn=%rn_x4 multi=0
+@za_mac_azx_1x1_o3x2 ........ .... rm:4 . .. . .. rn:5 .. ... &sme_za_mac nreg=1 rs=%w_slice off=%off3_x2 idx=%idx3_15_10 multi=0
+@za_mac_azx_2x1_o2x2 ........ .... rm:4 . .. . .. ..... .. ... &sme_za_mac nreg=2 rs=%w_slice off=%off2_x2 rn=%rn_x2 idx=%idx2_10_2 multi=0
+@za_mac_azx_4x1_o2x2 ........ .... rm:4 . .. . .. ..... .. ... &sme_za_mac nreg=4 rs=%w_slice off=%off2_x2 rn=%rn_x4 idx=%idx2_10_2 multi=0
+@za_mac_azx_1x1_i4_o2 ........ .... rm:4 . .. ... rn:5 ... .. &sme_za_mac nreg=1 rs=%w_slice off=%off2_x4 idx=%idx4_15_10 multi=0
+@za_mac_azx_1x1_i3_o2 ........ .... rm:4 . .. ... rn:5 ... .. &sme_za_mac nreg=1 rs=%w_slice off=%off2_x4 idx=%idx3_15_10 multi=0
+@za_mac_azx_2x1_i4_o1 ........ .... rm:4 . .. ... ..... ... .. &sme_za_mac nreg=2 rs=%w_slice off=%off1_x4 rn=%rn_x2 idx=%idx4_10_1 multi=0
+@za_mac_azx_2x1_i3_o1 ........ .... rm:4 . .. ... ..... ... .. &sme_za_mac nreg=2 rs=%w_slice off=%off1_x4 rn=%rn_x2 idx=%idx3_10_1 multi=0
+@za_mac_azx_4x1_i4_o1 ........ .... rm:4 . .. ... ..... ... .. &sme_za_mac nreg=4 rs=%w_slice off=%off1_x4 rn=%rn_x4 idx=%idx4_10_1 multi=0
+@za_mac_azx_4x1_i3_o1 ........ .... rm:4 . .. ... ..... ... .. &sme_za_mac nreg=4 rs=%w_slice off=%off1_x4 rn=%rn_x4 idx=%idx3_10_1 multi=0
+
+SME_ZA_ADD  11000001 0010 .... 0 .. 110 ..... 10 ... @za_add_azz_nx1_o3 nreg=2 esz=2 sub=0 fp=0
+SME_ZA_ADD  11000001 0011 .... 0 .. 110 ..... 10 ... @za_add_azz_nx1_o3 nreg=4 esz=2 sub=0 fp=0
+SME_ZA_ADD  11000001 0110 .... 0 .. 110 ..... 10 ... @za_add_azz_nx1_o3 nreg=2 esz=3 sub=0 fp=0
+SME_ZA_ADD  11000001 0111 .... 0 .. 110 ..... 10 ... @za_add_azz_nx1_o3 nreg=4 esz=3 sub=0 fp=0
+SME_ZA_ADD  11000001 0010 .... 0 .. 110 ..... 11 ... @za_add_azz_nx1_o3 nreg=2 esz=2 sub=1 fp=0
+SME_ZA_ADD  11000001 0011 .... 0 .. 110 ..... 11 ... @za_add_azz_nx1_o3 nreg=4 esz=2 sub=1 fp=0
+SME_ZA_ADD  11000001 0110 .... 0 .. 110 ..... 11 ... @za_add_azz_nx1_o3 nreg=2 esz=3 sub=1 fp=0
+SME_ZA_ADD  11000001 0111 .... 0 .. 110 ..... 11 ... @za_add_azz_nx1_o3 nreg=4 esz=3 sub=1 fp=0
+SME_ZA_ADD  11000001 101 ....0 0 .. 110 ....0 10 ... @za_add_azz_2x2_o3 esz=2 sub=0 fp=0
+SME_ZA_ADD  11000001 101 ...01 0 .. 110 ...00 10 ... @za_add_azz_4x4_o3 esz=2 sub=0 fp=0
+SME_ZA_ADD  11000001 111 ....0 0 .. 110 ....0 10 ... @za_add_azz_2x2_o3 esz=3 sub=0 fp=0
+SME_ZA_ADD  11000001 111 ...01 0 .. 110 ...00 10 ... @za_add_azz_4x4_o3 esz=3 sub=0 fp=0
+SME_ZA_ADD  11000001 101 ....0 0 .. 110 ....0 11 ... @za_add_azz_2x2_o3 esz=2 sub=1 fp=0
+SME_ZA_ADD  11000001 101 ...01 0 .. 110 ...00 11 ... @za_add_azz_4x4_o3 esz=2 sub=1 fp=0
+SME_ZA_ADD  11000001 111 ....0 0 .. 110 ....0 11 ... @za_add_azz_2x2_o3 esz=3 sub=1 fp=0
+SME_ZA_ADD  11000001 111 ...01 0 .. 110 ...00 11 ... @za_add_azz_4x4_o3 esz=3 sub=1 fp=0
+SME_ZA_ADD  11000001 101 00100 0 .. 111 ....0 00 ... @za_add_az_2x2_o3 esz=1 sub=0 fp=1
+SME_ZA_ADD  11000001 101 00000 0 .. 111 ....0 00 ... @za_add_az_2x2_o3 esz=2 sub=0 fp=1
+SME_ZA_ADD  11000001 111 00000 0 .. 111 ....0 00 ... @za_add_az_2x2_o3 esz=3 sub=0 fp=1
+SME_ZA_ADD  11000001 101 00101 0 .. 111 ...00 00 ... @za_add_az_4x4_o3 esz=1 sub=0 fp=1
+SME_ZA_ADD  11000001 101 00001 0 .. 111 ...00 00 ... @za_add_az_4x4_o3 esz=2 sub=0 fp=1
+SME_ZA_ADD  11000001 111 00001 0 .. 111 ...00 00 ... @za_add_az_4x4_o3 esz=3 sub=0 fp=1
+SME_ZA_ADD  11000001 101 00100 0 .. 111 ....0 01 ... @za_add_az_2x2_o3 esz=1 sub=1 fp=1
+SME_ZA_ADD  11000001 101 00000 0 .. 111 ....0 01 ... @za_add_az_2x2_o3 esz=2 sub=1 fp=1
+SME_ZA_ADD  11000001 111 00000 0 .. 111 ....0 01 ... @za_add_az_2x2_o3 esz=3 sub=1 fp=1
+SME_ZA_ADD  11000001 101 00101 0 .. 111 ...00 01 ... @za_add_az_4x4_o3 esz=1 sub=1 fp=1
+SME_ZA_ADD  11000001 101 00001 0 .. 111 ...00 01 ... @za_add_az_4x4_o3 esz=2 sub=1 fp=1
+SME_ZA_ADD  11000001 111 00001 0 .. 111 ...00 01 ... @za_add_az_4x4_o3 esz=3 sub=1 fp=1
+SME_ZA_ADD  11000001 111 00100 0 .. 111 ....0 00 ... @za_add_az_2x2_o3 esz=1 sub=0 fp=2
+SME_ZA_ADD  11000001 111 00101 0 .. 111 ...00 00 ... @za_add_az_4x4_o3 esz=1 sub=0 fp=2
+SME_ZA_ADD  11000001 111 00100 0 .. 111 ....0 01 ... @za_add_az_2x2_o3 esz=1 sub=1 fp=2
+SME_ZA_ADD  11000001 111 00101 0 .. 111 ...00 01 ... @za_add_az_4x4_o3 esz=1 sub=1 fp=2
+SME_ZA_ADD  11000001 101 000000 .. 111 ....0 10 ... @za_add_az_2x2_o3 esz=2 sub=0 fp=0
+SME_ZA_ADD  11000001 101 000010 .. 111 ...00 10 ... @za_add_az_4x4_o3 esz=2 sub=0 fp=0
+SME_ZA_ADD  11000001 111 000000 .. 111 ....0 10 ... @za_add_az_2x2_o3 esz=3 sub=0 fp=0
+SME_ZA_ADD  11000001 111 000010 .. 111 ...00 10 ... @za_add_az_4x4_o3 esz=3 sub=0 fp=0
+SME_ZA_ADD  11000001 101 000000 .. 111 ....0 11 ... @za_add_az_2x2_o3 esz=2 sub=1 fp=0
+SME_ZA_ADD  11000001 101 000010 .. 111 ...00 11 ... @za_add_az_4x4_o3 esz=2 sub=1 fp=0
+SME_ZA_ADD  11000001 111 000000 .. 111 ....0 11 ... @za_add_az_2x2_o3 esz=3 sub=1 fp=0
+SME_ZA_ADD  11000001 111 000010 .. 111 ...00 11 ... @za_add_az_4x4_o3 esz=3 sub=1 fp=0
+
+SME_ZA_DOT  11000001 001 0 .... 0 .. 101 ..... 01 ... @za_dot_azz_nx1_o3 nreg=2 esz=2 uns=1 terms=4 vertical=0
+SME_ZA_DOT  11000001 001 1 .... 0 .. 101 ..... 01 ... @za_dot_azz_nx1_o3 nreg=4 esz=2 uns=1 terms=4 vertical=0
+SME_ZA_DOT  11000001 001 0 .... 0 .. 101 ..... 11 ... @za_dot_azz_nx1_o3 nreg=2 esz=2 uns=2 terms=4 vertical=0
+SME_ZA_DOT  11000001 001 1 .... 0 .. 101 ..... 11 ... @za_dot_azz_nx1_o3 nreg=4 esz=2 uns=2 terms=4 vertical=0
+SME_ZA_DOT  11000001 001 0 .... 0 .. 101 ..... 00 ... @za_dot_azz_nx1_o3 nreg=2 esz=2 uns=0 terms=4 vertical=0
+SME_ZA_DOT  11000001 001 1 .... 0 .. 101 ..... 00 ... @za_dot_azz_nx1_o3 nreg=4 esz=2 uns=0 terms=4 vertical=0
+SME_ZA_DOT  11000001 011 0 .... 0 .. 101 ..... 00 ... @za_dot_azz_nx1_o3 nreg=2 esz=3 uns=0 terms=4 vertical=0
+SME_ZA_DOT  11000001 011 1 .... 0 .. 101 ..... 00 ... @za_dot_azz_nx1_o3 nreg=4 esz=3 uns=0 terms=4 vertical=0
+SME_ZA_DOT  11000001 011 0 .... 0 .. 101 ..... 01 ... @za_dot_azz_nx1_o3 nreg=2 esz=2 uns=0 terms=2 vertical=0
+SME_ZA_DOT  11000001 011 1 .... 0 .. 101 ..... 01 ... @za_dot_azz_nx1_o3 nreg=4 esz=2 uns=0 terms=2 vertical=0
+SME_ZA_DOT  11000001 001 0 .... 0 .. 101 ..... 10 ... @za_dot_azz_nx1_o3 nreg=2 esz=2 uns=3 terms=4 vertical=0
+SME_ZA_DOT  11000001 001 1 .... 0 .. 101 ..... 10 ... @za_dot_azz_nx1_o3 nreg=4 esz=2 uns=3 terms=4 vertical=0
+SME_ZA_DOT  11000001 011 0 .... 0 .. 101 ..... 10 ... @za_dot_azz_nx1_o3 nreg=2 esz=3 uns=3 terms=4 vertical=0
+SME_ZA_DOT  11000001 011 1 .... 0 .. 101 ..... 10 ... @za_dot_azz_nx1_o3 nreg=4 esz=3 uns=3 terms=4 vertical=0
+SME_ZA_DOT  11000001 011 0 .... 0 .. 101 ..... 11 ... @za_dot_azz_nx1_o3 nreg=2 esz=2 uns=3 terms=2 vertical=0
+SME_ZA_DOT  11000001 011 1 .... 0 .. 101 ..... 11 ... @za_dot_azz_nx1_o3 nreg=4 esz=2 uns=3 terms=2 vertical=0
+SME_ZA_DOT  11000001 101 ....0 0 .. 101 ....0 01 ... @za_dot_azz_2x2_o3 esz=2 uns=1 terms=4 vertical=0
+SME_ZA_DOT  11000001 101 ...01 0 .. 101 ...00 01 ... @za_dot_azz_4x4_o3 esz=2 uns=1 terms=4 vertical=0
+SME_ZA_DOT  11000001 101 ....0 0 .. 101 ....0 00 ... @za_dot_azz_2x2_o3 esz=2 uns=0 terms=4 vertical=0
+SME_ZA_DOT  11000001 101 ...01 0 .. 101 ...00 00 ... @za_dot_azz_4x4_o3 esz=2 uns=0 terms=4 vertical=0
+SME_ZA_DOT  11000001 111 ....0 0 .. 101 ....0 00 ... @za_dot_azz_2x2_o3 esz=3 uns=0 terms=4 vertical=0
+SME_ZA_DOT  11000001 111 ...01 0 .. 101 ...00 00 ... @za_dot_azz_4x4_o3 esz=3 uns=0 terms=4 vertical=0
+SME_ZA_DOT  11000001 111 ....0 0 .. 101 ....0 01 ... @za_dot_azz_2x2_o3 esz=2 uns=0 terms=2 vertical=0
+SME_ZA_DOT  11000001 111 ...01 0 .. 101 ...00 01 ... @za_dot_azz_4x4_o3 esz=2 uns=0 terms=2 vertical=0
+SME_ZA_DOT  11000001 101 ....0 0 .. 101 ....0 10 ... @za_dot_azz_2x2_o3 esz=2 uns=3 terms=4 vertical=0
+SME_ZA_DOT  11000001 101 ...01 0 .. 101 ...00 10 ... @za_dot_azz_4x4_o3 esz=2 uns=3 terms=4 vertical=0
+SME_ZA_DOT  11000001 111 ....0 0 .. 101 ....0 10 ... @za_dot_azz_2x2_o3 esz=3 uns=3 terms=4 vertical=0
+SME_ZA_DOT  11000001 111 ...01 0 .. 101 ...00 10 ... @za_dot_azz_4x4_o3 esz=3 uns=3 terms=4 vertical=0
+SME_ZA_DOT  11000001 111 ....0 0 .. 101 ....0 11 ... @za_dot_azz_2x2_o3 esz=2 uns=3 terms=2 vertical=0
+SME_ZA_DOT  11000001 111 ...01 0 .. 101 ...00 11 ... @za_dot_azz_4x4_o3 esz=2 uns=3 terms=2 vertical=0
+SME_ZA_DOT  11000001 0101 .... 0 .. 1 .. ....0 00 ... @za_dot_azx_2x1_i2_o3 esz=2 uns=0 terms=2 vertical=0
+SME_ZA_DOT  11000001 0101 .... 1 .. 1 .. ...00 00 ... @za_dot_azx_4x1_i2_o3 esz=2 uns=0 terms=2 vertical=0
+SME_ZA_DOT  11000001 0101 .... 0 .. 1 .. ....1 00 ... @za_dot_azx_2x1_i2_o3 esz=2 uns=0 terms=4 vertical=0
+SME_ZA_DOT  11000001 0101 .... 1 .. 1 .. ...01 00 ... @za_dot_azx_4x1_i2_o3 esz=2 uns=0 terms=4 vertical=0
+SME_ZA_DOT  11000001 1101 .... 0 .. 00 . ....0 01 ... @za_dot_azx_2x1_i1_o3 esz=3 uns=0 terms=4 vertical=0
+SME_ZA_DOT  11000001 1101 .... 1 .. 00 . ...00 01 ... @za_dot_azx_4x1_i1_o3 esz=3 uns=0 terms=4 vertical=0
+SME_ZA_DOT  11000001 0101 .... 0 .. 1 .. ....0 10 ... @za_dot_azx_2x1_i2_o3 esz=2 uns=3 terms=2 vertical=0
+SME_ZA_DOT  11000001 0101 .... 1 .. 1 .. ...00 10 ... @za_dot_azx_4x1_i2_o3 esz=2 uns=3 terms=2 vertical=0
+SME_ZA_DOT  11000001 0101 .... 0 .. 1 .. ....1 10 ... @za_dot_azx_2x1_i2_o3 esz=2 uns=3 terms=4 vertical=0
+SME_ZA_DOT  11000001 0101 .... 1 .. 1 .. ...01 10 ... @za_dot_azx_4x1_i2_o3 esz=2 uns=3 terms=4 vertical=0
+SME_ZA_DOT  11000001 1101 .... 0 .. 00 . ....0 11 ... @za_dot_azx_2x1_i1_o3 esz=3 uns=3 terms=4 vertical=0
+SME_ZA_DOT  11000001 1101 .... 1 .. 00 . ...00 11 ... @za_dot_azx_4x1_i1_o3 esz=3 uns=3 terms=4 vertical=0
+SME_ZA_DOT  11000001 0101 .... 0 .. 1 .. ....1 01 ... @za_dot_azx_2x1_i2_o3 esz=2 uns=1 terms=4 vertical=0
+SME_ZA_DOT  11000001 0101 .... 1 .. 1 .. ...01 01 ... @za_dot_azx_4x1_i2_o3 esz=2 uns=1 terms=4 vertical=0
+SME_ZA_DOT  11000001 0101 .... 0 .. 1 .. ....1 11 ... @za_dot_azx_2x1_i2_o3 esz=2 uns=2 terms=4 vertical=0
+SME_ZA_DOT  11000001 0101 .... 1 .. 1 .. ...01 11 ... @za_dot_azx_4x1_i2_o3 esz=2 uns=2 terms=4 vertical=0
+SME_ZA_DOT  11000001 0101 .... 0 .. 0 .. ....1 00 ... @za_dot_azx_2x1_i2_o3 esz=2 uns=0 terms=2 vertical=1
+SME_ZA_DOT  11000001 0101 .... 1 .. 0 .. ...01 00 ... @za_dot_azx_4x1_i2_o3 esz=2 uns=0 terms=4 vertical=1
+SME_ZA_DOT  11000001 1101 .... 1 .. 01 . ...00 01 ... @za_dot_azx_4x1_i1_o3 esz=3 uns=0 terms=4 vertical=1
+SME_ZA_DOT  11000001 0101 .... 0 .. 0 .. ....1 10 ... @za_dot_azx_2x1_i2_o3 esz=2 uns=3 terms=2 vertical=1
+SME_ZA_DOT  11000001 0101 .... 1 .. 0 .. ...01 10 ... @za_dot_azx_4x1_i2_o3 esz=2 uns=3 terms=4 vertical=1
+SME_ZA_DOT  11000001 1101 .... 1 .. 01 . ...00 11 ... @za_dot_azx_4x1_i1_o3 esz=3 uns=3 terms=4 vertical=1
+SME_ZA_DOT  11000001 0101 .... 1 .. 0 .. ...01 11 ... @za_dot_azx_4x1_i2_o3 esz=2 uns=2 terms=4 vertical=1
+SME_ZA_DOT  11000001 0101 .... 1 .. 0 .. ...01 01 ... @za_dot_azx_4x1_i2_o3 esz=2 uns=1 terms=4 vertical=1
+
+SME_ZA_MAC  11000001 011 0 .... 0 .. 011 ..... 00 ... @za_mac_azz_nx1_o3x2 nreg=1 esz=2 slices=2 uns=0 sub=0
+SME_ZA_MAC  11000001 011 0 .... 0 .. 010 ..... 000 .. @za_mac_azz_nx1_o2x2 nreg=2 esz=2 slices=2 uns=0 sub=0
+SME_ZA_MAC  11000001 011 1 .... 0 .. 010 ..... 000 .. @za_mac_azz_nx1_o2x2 nreg=4 esz=2 slices=2 uns=0 sub=0
+SME_ZA_MAC  11000001 011 0 .... 0 .. 011 ..... 01 ... @za_mac_azz_nx1_o3x2 nreg=1 esz=2 slices=2 uns=0 sub=1
+SME_ZA_MAC  11000001 011 0 .... 0 .. 010 ..... 010 .. @za_mac_azz_nx1_o2x2 nreg=2 esz=2 slices=2 uns=0 sub=1
+SME_ZA_MAC  11000001 011 1 .... 0 .. 010 ..... 010 .. @za_mac_azz_nx1_o2x2 nreg=4 esz=2 slices=2 uns=0 sub=1
+SME_ZA_MAC  11000001 011 0 .... 0 .. 011 ..... 10 ... @za_mac_azz_nx1_o3x2 nreg=1 esz=2 slices=2 uns=3 sub=0
+SME_ZA_MAC  11000001 011 0 .... 0 .. 010 ..... 100 .. @za_mac_azz_nx1_o2x2 nreg=2 esz=2 slices=2 uns=3 sub=0
+SME_ZA_MAC  11000001 011 1 .... 0 .. 010 ..... 100 .. @za_mac_azz_nx1_o2x2 nreg=4 esz=2 slices=2 uns=3 sub=0
+SME_ZA_MAC  11000001 011 0 .... 0 .. 011 ..... 11 ... @za_mac_azz_nx1_o3x2 nreg=1 esz=2 slices=2 uns=3 sub=1
+SME_ZA_MAC  11000001 011 0 .... 0 .. 010 ..... 110 .. @za_mac_azz_nx1_o2x2 nreg=2 esz=2 slices=2 uns=3 sub=1
+SME_ZA_MAC  11000001 011 1 .... 0 .. 010 ..... 110 .. @za_mac_azz_nx1_o2x2 nreg=4 esz=2 slices=2 uns=3 sub=1
+SME_ZA_MAC  11000001 001 0 .... 0 .. 001 ..... 000 .. @za_mac_azz_nx1_o2x4 nreg=1 esz=2 slices=4 uns=0 sub=0
+SME_ZA_MAC  11000001 011 0 .... 0 .. 001 ..... 000 .. @za_mac_azz_nx1_o2x4 nreg=1 esz=3 slices=4 uns=0 sub=0
+SME_ZA_MAC  11000001 001 0 .... 0 .. 000 ..... 0000 . @za_mac_azz_nx1_o1x4 nreg=2 esz=2 slices=4 uns=0 sub=0
+SME_ZA_MAC  11000001 011 0 .... 0 .. 000 ..... 0000 . @za_mac_azz_nx1_o1x4 nreg=2 esz=3 slices=4 uns=0 sub=0
+SME_ZA_MAC  11000001 001 1 .... 0 .. 000 ..... 0000 . @za_mac_azz_nx1_o1x4 nreg=4 esz=2 slices=4 uns=0 sub=0
+SME_ZA_MAC  11000001 011 1 .... 0 .. 000 ..... 0000 . @za_mac_azz_nx1_o1x4 nreg=4 esz=3 slices=4 uns=0 sub=0
+SME_ZA_MAC  11000001 001 0 .... 0 .. 001 ..... 010 .. @za_mac_azz_nx1_o2x4 nreg=1 esz=2 slices=4 uns=0 sub=1
+SME_ZA_MAC  11000001 011 0 .... 0 .. 001 ..... 010 .. @za_mac_azz_nx1_o2x4 nreg=1 esz=3 slices=4 uns=0 sub=1
+SME_ZA_MAC  11000001 001 0 .... 0 .. 000 ..... 0100 . @za_mac_azz_nx1_o1x4 nreg=2 esz=2 slices=4 uns=0 sub=1
+SME_ZA_MAC  11000001 011 0 .... 0 .. 000 ..... 0100 . @za_mac_azz_nx1_o1x4 nreg=2 esz=3 slices=4 uns=0 sub=1
+SME_ZA_MAC  11000001 001 1 .... 0 .. 000 ..... 0100 . @za_mac_azz_nx1_o1x4 nreg=4 esz=2 slices=4 uns=0 sub=1
+SME_ZA_MAC  11000001 011 1 .... 0 .. 000 ..... 0100 . @za_mac_azz_nx1_o1x4 nreg=4 esz=3 slices=4 uns=0 sub=1
+SME_ZA_MAC  11000001 001 0 .... 0 .. 001 ..... 100 .. @za_mac_azz_nx1_o2x4 nreg=1 esz=2 slices=4 uns=3 sub=0
+SME_ZA_MAC  11000001 011 0 .... 0 .. 001 ..... 100 .. @za_mac_azz_nx1_o2x4 nreg=1 esz=3 slices=4 uns=3 sub=0
+SME_ZA_MAC  11000001 001 0 .... 0 .. 000 ..... 1000 . @za_mac_azz_nx1_o1x4 nreg=2 esz=2 slices=4 uns=3 sub=0
+SME_ZA_MAC  11000001 011 0 .... 0 .. 000 ..... 1000 . @za_mac_azz_nx1_o1x4 nreg=2 esz=3 slices=4 uns=3 sub=0
+SME_ZA_MAC  11000001 001 1 .... 0 .. 000 ..... 1000 . @za_mac_azz_nx1_o1x4 nreg=4 esz=2 slices=4 uns=3 sub=0
+SME_ZA_MAC  11000001 011 1 .... 0 .. 000 ..... 1000 . @za_mac_azz_nx1_o1x4 nreg=4 esz=3 slices=4 uns=3 sub=0
+SME_ZA_MAC  11000001 001 0 .... 0 .. 001 ..... 110 .. @za_mac_azz_nx1_o2x4 nreg=1 esz=2 slices=4 uns=3 sub=1
+SME_ZA_MAC  11000001 011 0 .... 0 .. 001 ..... 110 .. @za_mac_azz_nx1_o2x4 nreg=1 esz=3 slices=4 uns=3 sub=1
+SME_ZA_MAC  11000001 001 0 .... 0 .. 000 ..... 1100 . @za_mac_azz_nx1_o1x4 nreg=2 esz=2 slices=4 uns=3 sub=1
+SME_ZA_MAC  11000001 011 0 .... 0 .. 000 ..... 1100 . @za_mac_azz_nx1_o1x4 nreg=2 esz=3 slices=4 uns=3 sub=1
+SME_ZA_MAC  11000001 001 1 .... 0 .. 000 ..... 1100 . @za_mac_azz_nx1_o1x4 nreg=4 esz=2 slices=4 uns=3 sub=1
+SME_ZA_MAC  11000001 011 1 .... 0 .. 000 ..... 1100 . @za_mac_azz_nx1_o1x4 nreg=4 esz=3 slices=4 uns=3 sub=1
+SME_ZA_MAC  11000001 001 0 .... 0 .. 001 ..... 001 .. @za_mac_azz_nx1_o2x4 nreg=1 esz=2 slices=4 uns=1 sub=0
+SME_ZA_MAC  11000001 001 0 .... 0 .. 000 ..... 0010 . @za_mac_azz_nx1_o1x4 nreg=2 esz=2 slices=4 uns=1 sub=0
+SME_ZA_MAC  11000001 001 1 .... 0 .. 000 ..... 0010 . @za_mac_azz_nx1_o1x4 nreg=4 esz=2 slices=4 uns=1 sub=0
+SME_ZA_MAC  11000001 001 0 .... 0 .. 000 ..... 1010 . @za_mac_azz_nx1_o1x4 nreg=2 esz=2 slices=4 uns=2 sub=0
+SME_ZA_MAC  11000001 001 1 .... 0 .. 000 ..... 1010 . @za_mac_azz_nx1_o1x4 nreg=4 esz=2 slices=4 uns=2 sub=0
+SME_ZA_MAC  11000001 111 ....0 0 .. 010 ....0 000 .. @za_mac_azz_2x2_o2x2 esz=2 slices=2 uns=0 sub=0
+SME_ZA_MAC  11000001 111 ...01 0 .. 010 ...00 000 .. @za_mac_azz_4x4_o2x2 esz=2 slices=2 uns=0 sub=0
+SME_ZA_MAC  11000001 111 ....0 0 .. 010 ....0 010 .. @za_mac_azz_2x2_o2x2 esz=2 slices=2 uns=0 sub=1
+SME_ZA_MAC  11000001 111 ...01 0 .. 010 ...00 010 .. @za_mac_azz_4x4_o2x2 esz=2 slices=2 uns=0 sub=1
+SME_ZA_MAC  11000001 111 ....0 0 .. 010 ....0 100 .. @za_mac_azz_2x2_o2x2 esz=2 slices=2 uns=3 sub=0
+SME_ZA_MAC  11000001 111 ...01 0 .. 010 ...00 100 .. @za_mac_azz_4x4_o2x2 esz=2 slices=2 uns=3 sub=0
+SME_ZA_MAC  11000001 111 ....0 0 .. 010 ....0 110 .. @za_mac_azz_2x2_o2x2 esz=2 slices=2 uns=3 sub=1
+SME_ZA_MAC  11000001 111 ...01 0 .. 010 ...00 110 .. @za_mac_azz_4x4_o2x2 esz=2 slices=2 uns=3 sub=1
+SME_ZA_MAC  11000001 101 ....0 0 .. 000 ....0 0000 . @za_mac_azz_2x2_o1x4 esz=2 slices=4 uns=0 sub=0
+SME_ZA_MAC  11000001 111 ....0 0 .. 000 ....0 0000 . @za_mac_azz_2x2_o1x4 esz=3 slices=4 uns=0 sub=0
+SME_ZA_MAC  11000001 101 ...01 0 .. 000 ...00 0000 . @za_mac_azz_4x4_o1x4 esz=2 slices=4 uns=0 sub=0
+SME_ZA_MAC  11000001 111 ...01 0 .. 000 ...00 0000 . @za_mac_azz_4x4_o1x4 esz=3 slices=4 uns=0 sub=0
+SME_ZA_MAC  11000001 101 ....0 0 .. 000 ....0 0100 . @za_mac_azz_2x2_o1x4 esz=2 slices=4 uns=0 sub=1
+SME_ZA_MAC  11000001 111 ....0 0 .. 000 ....0 0100 . @za_mac_azz_2x2_o1x4 esz=3 slices=4 uns=0 sub=1
+SME_ZA_MAC  11000001 101 ...01 0 .. 000 ...00 0100 . @za_mac_azz_4x4_o1x4 esz=2 slices=4 uns=0 sub=1
+SME_ZA_MAC  11000001 111 ...01 0 .. 000 ...00 0100 . @za_mac_azz_4x4_o1x4 esz=3 slices=4 uns=0 sub=1
+SME_ZA_MAC  11000001 101 ....0 0 .. 000 ....0 1000 . @za_mac_azz_2x2_o1x4 esz=2 slices=4 uns=3 sub=0
+SME_ZA_MAC  11000001 111 ....0 0 .. 000 ....0 1000 . @za_mac_azz_2x2_o1x4 esz=3 slices=4 uns=3 sub=0
+SME_ZA_MAC  11000001 101 ...01 0 .. 000 ...00 1000 . @za_mac_azz_4x4_o1x4 esz=2 slices=4 uns=3 sub=0
+SME_ZA_MAC  11000001 111 ...01 0 .. 000 ...00 1000 . @za_mac_azz_4x4_o1x4 esz=3 slices=4 uns=3 sub=0
+SME_ZA_MAC  11000001 101 ....0 0 .. 000 ....0 1100 . @za_mac_azz_2x2_o1x4 esz=2 slices=4 uns=3 sub=1
+SME_ZA_MAC  11000001 111 ....0 0 .. 000 ....0 1100 . @za_mac_azz_2x2_o1x4 esz=3 slices=4 uns=3 sub=1
+SME_ZA_MAC  11000001 101 ...01 0 .. 000 ...00 1100 . @za_mac_azz_4x4_o1x4 esz=2 slices=4 uns=3 sub=1
+SME_ZA_MAC  11000001 111 ...01 0 .. 000 ...00 1100 . @za_mac_azz_4x4_o1x4 esz=3 slices=4 uns=3 sub=1
+SME_ZA_MAC  11000001 101 ....0 0 .. 000 ....0 0010 . @za_mac_azz_2x2_o1x4 esz=2 slices=4 uns=1 sub=0
+SME_ZA_MAC  11000001 101 ...01 0 .. 000 ...00 0010 . @za_mac_azz_4x4_o1x4 esz=2 slices=4 uns=1 sub=0
+SME_ZA_MAC  11000001 1100 .... . .. 1 .. ..... 00 ... @za_mac_azx_1x1_o3x2 esz=2 slices=2 uns=0 sub=0
+SME_ZA_MAC  11000001 1101 .... 0 .. 1 .. ....0 00 ... @za_mac_azx_2x1_o2x2 esz=2 slices=2 uns=0 sub=0
+SME_ZA_MAC  11000001 1101 .... 1 .. 1 .. ...00 00 ... @za_mac_azx_4x1_o2x2 esz=2 slices=2 uns=0 sub=0
+SME_ZA_MAC  11000001 1100 .... . .. 1 .. ..... 01 ... @za_mac_azx_1x1_o3x2 esz=2 slices=2 uns=0 sub=1
+SME_ZA_MAC  11000001 1101 .... 0 .. 1 .. ....0 01 ... @za_mac_azx_2x1_o2x2 esz=2 slices=2 uns=0 sub=1
+SME_ZA_MAC  11000001 1101 .... 1 .. 1 .. ...00 01 ... @za_mac_azx_4x1_o2x2 esz=2 slices=2 uns=0 sub=1
+SME_ZA_MAC  11000001 1100 .... . .. 1 .. ..... 10 ... @za_mac_azx_1x1_o3x2 esz=2 slices=2 uns=3 sub=0
+SME_ZA_MAC  11000001 1101 .... 0 .. 1 .. ....0 10 ... @za_mac_azx_2x1_o2x2 esz=2 slices=2 uns=3 sub=0
+SME_ZA_MAC  11000001 1101 .... 1 .. 1 .. ...00 10 ... @za_mac_azx_4x1_o2x2 esz=2 slices=2 uns=3 sub=0
+SME_ZA_MAC  11000001 1100 .... . .. 1 .. ..... 11 ... @za_mac_azx_1x1_o3x2 esz=2 slices=2 uns=3 sub=1
+SME_ZA_MAC  11000001 1101 .... 0 .. 1 .. ....0 11 ... @za_mac_azx_2x1_o2x2 esz=2 slices=2 uns=3 sub=1
+SME_ZA_MAC  11000001 1101 .... 1 .. 1 .. ...00 11 ... @za_mac_azx_4x1_o2x2 esz=2 slices=2 uns=3 sub=1
+SME_ZA_MAC  11000001 0000 .... . .. ... ..... 000 .. @za_mac_azx_1x1_i4_o2 esz=2 slices=4 uns=0 sub=0
+SME_ZA_MAC  11000001 1000 .... . .. 0.. ..... 000 .. @za_mac_azx_1x1_i3_o2 esz=3 slices=4 uns=0 sub=0
+SME_ZA_MAC  11000001 0001 .... 0 .. 0.. ....0 00 ... @za_mac_azx_2x1_i4_o1 esz=2 slices=4 uns=0 sub=0
+SME_ZA_MAC  11000001 1001 .... 0 .. 00. ....0 00 ... @za_mac_azx_2x1_i3_o1 esz=3 slices=4 uns=0 sub=0
+SME_ZA_MAC  11000001 0001 .... 1 .. 0.. ...00 00 ... @za_mac_azx_4x1_i4_o1 esz=2 slices=4 uns=0 sub=0
+SME_ZA_MAC  11000001 1001 .... 1 .. 00. ...00 00 ... @za_mac_azx_4x1_i3_o1 esz=3 slices=4 uns=0 sub=0
+SME_ZA_MAC  11000001 0000 .... . .. ... ..... 010 .. @za_mac_azx_1x1_i4_o2 esz=2 slices=4 uns=0 sub=1
+SME_ZA_MAC  11000001 1000 .... . .. 0.. ..... 010 .. @za_mac_azx_1x1_i3_o2 esz=3 slices=4 uns=0 sub=1
+SME_ZA_MAC  11000001 0001 .... 0 .. 0.. ....0 01 ... @za_mac_azx_2x1_i4_o1 esz=2 slices=4 uns=0 sub=1
+SME_ZA_MAC  11000001 1001 .... 0 .. 00. ....0 01 ... @za_mac_azx_2x1_i3_o1 esz=3 slices=4 uns=0 sub=1
+SME_ZA_MAC  11000001 0001 .... 1 .. 0.. ...00 01 ... @za_mac_azx_4x1_i4_o1 esz=2 slices=4 uns=0 sub=1
+SME_ZA_MAC  11000001 1001 .... 1 .. 00. ...00 01 ... @za_mac_azx_4x1_i3_o1 esz=3 slices=4 uns=0 sub=1
+SME_ZA_MAC  11000001 0000 .... . .. ... ..... 100 .. @za_mac_azx_1x1_i4_o2 esz=2 slices=4 uns=3 sub=0
+SME_ZA_MAC  11000001 1000 .... . .. 0.. ..... 100 .. @za_mac_azx_1x1_i3_o2 esz=3 slices=4 uns=3 sub=0
+SME_ZA_MAC  11000001 0001 .... 0 .. 0.. ....0 10 ... @za_mac_azx_2x1_i4_o1 esz=2 slices=4 uns=3 sub=0
+SME_ZA_MAC  11000001 1001 .... 0 .. 00. ....0 10 ... @za_mac_azx_2x1_i3_o1 esz=3 slices=4 uns=3 sub=0
+SME_ZA_MAC  11000001 0001 .... 1 .. 0.. ...00 10 ... @za_mac_azx_4x1_i4_o1 esz=2 slices=4 uns=3 sub=0
+SME_ZA_MAC  11000001 1001 .... 1 .. 00. ...00 10 ... @za_mac_azx_4x1_i3_o1 esz=3 slices=4 uns=3 sub=0
+SME_ZA_MAC  11000001 0000 .... . .. ... ..... 110 .. @za_mac_azx_1x1_i4_o2 esz=2 slices=4 uns=3 sub=1
+SME_ZA_MAC  11000001 1000 .... . .. 0.. ..... 110 .. @za_mac_azx_1x1_i3_o2 esz=3 slices=4 uns=3 sub=1
+SME_ZA_MAC  11000001 0001 .... 0 .. 0.. ....0 11 ... @za_mac_azx_2x1_i4_o1 esz=2 slices=4 uns=3 sub=1
+SME_ZA_MAC  11000001 1001 .... 0 .. 00. ....0 11 ... @za_mac_azx_2x1_i3_o1 esz=3 slices=4 uns=3 sub=1
+SME_ZA_MAC  11000001 0001 .... 1 .. 0.. ...00 11 ... @za_mac_azx_4x1_i4_o1 esz=2 slices=4 uns=3 sub=1
+SME_ZA_MAC  11000001 1001 .... 1 .. 00. ...00 11 ... @za_mac_azx_4x1_i3_o1 esz=3 slices=4 uns=3 sub=1
+SME_ZA_MAC  11000001 0000 .... . .. ... ..... 001 .. @za_mac_azx_1x1_i4_o2 esz=2 slices=4 uns=1 sub=0
+SME_ZA_MAC  11000001 0001 .... 0 .. 0.. ....1 00 ... @za_mac_azx_2x1_i4_o1 esz=2 slices=4 uns=1 sub=0
+SME_ZA_MAC  11000001 0001 .... 1 .. 0.. ...01 00 ... @za_mac_azx_4x1_i4_o1 esz=2 slices=4 uns=1 sub=0
+SME_ZA_MAC  11000001 0000 .... . .. ... ..... 101 .. @za_mac_azx_1x1_i4_o2 esz=2 slices=4 uns=2 sub=0
+SME_ZA_MAC  11000001 0001 .... 0 .. 0.. ....1 10 ... @za_mac_azx_2x1_i4_o1 esz=2 slices=4 uns=2 sub=0
+SME_ZA_MAC  11000001 0001 .... 1 .. 0.. ...01 10 ... @za_mac_azx_4x1_i4_o1 esz=2 slices=4 uns=2 sub=0
+
+# Floating-point ZA products and dot products.
+&sme_za_fp nreg rn rm rs off esz multi idx slices terms kind sub vertical
+%idx3_10_3 10:2 3:1
+%idx4_15_10_3 15:1 10:2 3:1
+%idx4_10_2 10:2 2:2
+@za_fp_azz_nx1_o3x2 ........ ... . rm:4 . .. ... rn:5 .. ... &sme_za_fp off=%off3_x2 rs=%w_slice idx=-1 multi=0
+@za_fp_azz_nx1_o2x2 ........ ... . rm:4 . .. ... rn:5 ... .. &sme_za_fp off=%off2_x2 rs=%w_slice idx=-1 multi=0
+@za_fp_azz_nx1_o3 ........ .... rm:4 ...... rn:5 .. off:3 &sme_za_fp rs=%w_slice idx=-1 multi=0
+@za_fp_azz_nx1_o2x4 ........ ... . rm:4 . .. ... rn:5 ... .. &sme_za_fp off=%off2_x4 rs=%w_slice idx=-1 multi=0
+@za_fp_azz_nx1_o1x4 ........ ... . rm:4 . .. ... rn:5 .... . &sme_za_fp off=%off1_x4 rs=%w_slice idx=-1 multi=0
+@za_fp_azz_2x2_o2x2 ........ ... ..... . .. ... ..... ... .. &sme_za_fp nreg=2 rs=%w_slice rn=%rn_x2 rm=%rm_x2 off=%off2_x2 idx=-1 multi=1
+@za_fp_azz_4x4_o2x2 ........ ... ..... . .. ... ..... ... .. &sme_za_fp nreg=4 rs=%w_slice rn=%rn_x4 rm=%rm_x4 off=%off2_x2 idx=-1 multi=1
+@za_fp_azz_2x2_o3 ........ ... ..... . .. ... ..... .. off:3 &sme_za_fp nreg=2 rs=%w_slice rn=%rn_x2 rm=%rm_x2 idx=-1 multi=1
+@za_fp_azz_4x4_o3 ........ ... ..... . .. ... ..... .. off:3 &sme_za_fp nreg=4 rs=%w_slice rn=%rn_x4 rm=%rm_x4 idx=-1 multi=1
+@za_fp_azz_2x2_o1x4 ........ ... ..... . .. ... ..... ... .. &sme_za_fp nreg=2 rs=%w_slice rn=%rn_x2 rm=%rm_x2 off=%off1_x4 idx=-1 multi=1
+@za_fp_azz_4x4_o1x4 ........ ... ..... . .. ... ..... ... .. &sme_za_fp nreg=4 rs=%w_slice rn=%rn_x4 rm=%rm_x4 off=%off1_x4 idx=-1 multi=1
+@za_fp_azx_1x1_o3x2 ........ .... rm:4 . .. . .. rn:5 .. ... &sme_za_fp nreg=1 rs=%w_slice off=%off3_x2 idx=%idx3_15_10 multi=0
+@za_fp_azx_2x1_o2x2 ........ .... rm:4 . .. . .. ..... .. ... &sme_za_fp nreg=2 rs=%w_slice off=%off2_x2 rn=%rn_x2 idx=%idx2_10_2 multi=0
+@za_fp_azx_4x1_o2x2 ........ .... rm:4 . .. . .. ..... .. ... &sme_za_fp nreg=4 rs=%w_slice off=%off2_x2 rn=%rn_x4 idx=%idx2_10_2 multi=0
+@za_fp_azx_2x1_i2_o3 ........ .... rm:4 . .. . idx:2 .... ... off:3 &sme_za_fp nreg=2 rs=%w_slice rn=%rn_x2 multi=0
+@za_fp_azx_4x1_i2_o3 ........ .... rm:4 . .. . idx:2 .... ... off:3 &sme_za_fp nreg=4 rs=%w_slice rn=%rn_x4 multi=0
+@za_fp_azx_2x1_i3_o3 ........ .... rm:4 . .. ... ..... .. off:3 &sme_za_fp nreg=2 rs=%w_slice rn=%rn_x2 idx=%idx3_10_3 multi=0
+@za_fp_azx_2x1_i1_o3 ........ .... rm:4 . .. .. idx:1 .... ... off:3 &sme_za_fp nreg=2 rs=%w_slice rn=%rn_x2 multi=0
+@za_fp_azx_4x1_i3_o3 ........ .... rm:4 . .. ... ..... .. off:3 &sme_za_fp nreg=4 rs=%w_slice rn=%rn_x4 idx=%idx3_10_3 multi=0
+@za_fp_azx_4x1_i1_o3 ........ .... rm:4 . .. .. idx:1 .... ... off:3 &sme_za_fp nreg=4 rs=%w_slice rn=%rn_x4 multi=0
+@za_fp_azx_1x1_i4_o2 ........ .... rm:4 . .. ... rn:5 ... .. &sme_za_fp nreg=1 rs=%w_slice off=%off2_x4 idx=%idx4_15_10 multi=0
+@za_fp_azx_2x1_i4_o1 ........ .... rm:4 . .. ... ..... ... .. &sme_za_fp nreg=2 rs=%w_slice off=%off1_x4 rn=%rn_x2 idx=%idx4_10_1 multi=0
+@za_fp_azx_4x1_i4_o1 ........ .... rm:4 . .. ... ..... ... .. &sme_za_fp nreg=4 rs=%w_slice off=%off1_x4 rn=%rn_x4 idx=%idx4_10_1 multi=0
+@za_fp_azx_1x1_i4_o3x2 ........ .... rm:4 . .. . .. rn:5 .. ... &sme_za_fp nreg=1 rs=%w_slice off=%off3_x2 idx=%idx4_15_10_3 multi=0
+@za_fp_azx_2x2_i4_o3x2 ........ .... rm:4 . .. . .. .... .. .. .. &sme_za_fp nreg=2 rs=%w_slice rn=%rn_x2 off=%off2_x2 idx=%idx4_10_2 multi=0
+@za_fp_azx_4x4_i4_o3x2 ........ .... rm:4 . .. . .. ... ... .. .. &sme_za_fp nreg=4 rs=%w_slice rn=%rn_x4 off=%off2_x2 idx=%idx4_10_2 multi=0
+
+SME_ZA_FP   11000001 001 0 .... 0 .. 011 ..... 00 ... @za_fp_azz_nx1_o3x2 nreg=1 esz=2 kind=0 slices=2 terms=1 sub=0 vertical=0
+SME_ZA_FP   11000001 001 0 .... 0 .. 010 ..... 000 .. @za_fp_azz_nx1_o2x2 nreg=2 esz=2 kind=0 slices=2 terms=1 sub=0 vertical=0
+SME_ZA_FP   11000001 001 1 .... 0 .. 010 ..... 000 .. @za_fp_azz_nx1_o2x2 nreg=4 esz=2 kind=0 slices=2 terms=1 sub=0 vertical=0
+SME_ZA_FP   11000001 001 1 .... 0 .. 011 ..... 00 ... @za_fp_azz_nx1_o3x2 nreg=1 esz=1 kind=2 slices=2 terms=1 sub=0 vertical=0
+SME_ZA_FP   11000001 001 0 .... 0 .. 010 ..... 001 .. @za_fp_azz_nx1_o2x2 nreg=2 esz=1 kind=2 slices=2 terms=1 sub=0 vertical=0
+SME_ZA_FP   11000001 001 1 .... 0 .. 010 ..... 001 .. @za_fp_azz_nx1_o2x2 nreg=4 esz=1 kind=2 slices=2 terms=1 sub=0 vertical=0
+SME_ZA_FP   11000001 101 ....0 0 .. 010 ....0 000 .. @za_fp_azz_2x2_o2x2 esz=2 kind=0 slices=2 terms=1 sub=0 vertical=0
+SME_ZA_FP   11000001 101 ...01 0 .. 010 ...00 000 .. @za_fp_azz_4x4_o2x2 esz=2 kind=0 slices=2 terms=1 sub=0 vertical=0
+SME_ZA_FP   11000001 101 ....0 0 .. 010 ....1 000 .. @za_fp_azz_2x2_o2x2 esz=1 kind=2 slices=2 terms=1 sub=0 vertical=0
+SME_ZA_FP   11000001 101 ...01 0 .. 010 ...01 000 .. @za_fp_azz_4x4_o2x2 esz=1 kind=2 slices=2 terms=1 sub=0 vertical=0
+SME_ZA_FP   11000001 1000 .... . .. 1 .. ..... 00 ... @za_fp_azx_1x1_o3x2 esz=2 kind=0 slices=2 terms=1 sub=0 vertical=0
+SME_ZA_FP   11000001 1001 .... 0 .. 1 .. ....0 00 ... @za_fp_azx_2x1_o2x2 esz=2 kind=0 slices=2 terms=1 sub=0 vertical=0
+SME_ZA_FP   11000001 1001 .... 1 .. 1 .. ...00 00 ... @za_fp_azx_4x1_o2x2 esz=2 kind=0 slices=2 terms=1 sub=0 vertical=0
+SME_ZA_FP   11000001 1100 .... . .. 0.. ..... 0. ... @za_fp_azx_1x1_i4_o3x2 esz=1 kind=2 slices=2 terms=1 sub=0 vertical=0
+SME_ZA_FP   11000001 1001 .... 0 .. 1.. ....1 1.. .. @za_fp_azx_2x2_i4_o3x2 esz=1 kind=2 slices=2 terms=1 sub=0 vertical=0
+SME_ZA_FP   11000001 1001 .... 1 .. 1.. ...01 0.. .. @za_fp_azx_4x4_i4_o3x2 esz=1 kind=2 slices=2 terms=1 sub=0 vertical=0
+
+SME_ZA_FP   11000001 001 0 .... 0 .. 011 ..... 01 ... @za_fp_azz_nx1_o3x2 nreg=1 esz=2 kind=0 slices=2 terms=1 sub=1 vertical=0
+SME_ZA_FP   11000001 001 0 .... 0 .. 010 ..... 010 .. @za_fp_azz_nx1_o2x2 nreg=2 esz=2 kind=0 slices=2 terms=1 sub=1 vertical=0
+SME_ZA_FP   11000001 001 1 .... 0 .. 010 ..... 010 .. @za_fp_azz_nx1_o2x2 nreg=4 esz=2 kind=0 slices=2 terms=1 sub=1 vertical=0
+SME_ZA_FP   11000001 101 ....0 0 .. 010 ....0 010 .. @za_fp_azz_2x2_o2x2 esz=2 kind=0 slices=2 terms=1 sub=1 vertical=0
+SME_ZA_FP   11000001 101 ...01 0 .. 010 ...00 010 .. @za_fp_azz_4x4_o2x2 esz=2 kind=0 slices=2 terms=1 sub=1 vertical=0
+SME_ZA_FP   11000001 1000 .... . .. 1 .. ..... 01 ... @za_fp_azx_1x1_o3x2 esz=2 kind=0 slices=2 terms=1 sub=1 vertical=0
+SME_ZA_FP   11000001 1001 .... 0 .. 1 .. ....0 01 ... @za_fp_azx_2x1_o2x2 esz=2 kind=0 slices=2 terms=1 sub=1 vertical=0
+SME_ZA_FP   11000001 1001 .... 1 .. 1 .. ...00 01 ... @za_fp_azx_4x1_o2x2 esz=2 kind=0 slices=2 terms=1 sub=1 vertical=0
+
+SME_ZA_FP   11000001 001 0 .... 0 .. 011 ..... 10 ... @za_fp_azz_nx1_o3x2 nreg=1 esz=2 kind=1 slices=2 terms=1 sub=0 vertical=0
+SME_ZA_FP   11000001 001 0 .... 0 .. 010 ..... 100 .. @za_fp_azz_nx1_o2x2 nreg=2 esz=2 kind=1 slices=2 terms=1 sub=0 vertical=0
+SME_ZA_FP   11000001 001 1 .... 0 .. 010 ..... 100 .. @za_fp_azz_nx1_o2x2 nreg=4 esz=2 kind=1 slices=2 terms=1 sub=0 vertical=0
+SME_ZA_FP   11000001 101 ....0 0 .. 010 ....0 100 .. @za_fp_azz_2x2_o2x2 esz=2 kind=1 slices=2 terms=1 sub=0 vertical=0
+SME_ZA_FP   11000001 101 ...01 0 .. 010 ...00 100 .. @za_fp_azz_4x4_o2x2 esz=2 kind=1 slices=2 terms=1 sub=0 vertical=0
+SME_ZA_FP   11000001 1000 .... . .. 1 .. ..... 10 ... @za_fp_azx_1x1_o3x2 esz=2 kind=1 slices=2 terms=1 sub=0 vertical=0
+SME_ZA_FP   11000001 1001 .... 0 .. 1 .. ....0 10 ... @za_fp_azx_2x1_o2x2 esz=2 kind=1 slices=2 terms=1 sub=0 vertical=0
+SME_ZA_FP   11000001 1001 .... 1 .. 1 .. ...00 10 ... @za_fp_azx_4x1_o2x2 esz=2 kind=1 slices=2 terms=1 sub=0 vertical=0
+
+SME_ZA_FP   11000001 001 0 .... 0 .. 011 ..... 11 ... @za_fp_azz_nx1_o3x2 nreg=1 esz=2 kind=1 slices=2 terms=1 sub=1 vertical=0
+SME_ZA_FP   11000001 001 0 .... 0 .. 010 ..... 110 .. @za_fp_azz_nx1_o2x2 nreg=2 esz=2 kind=1 slices=2 terms=1 sub=1 vertical=0
+SME_ZA_FP   11000001 001 1 .... 0 .. 010 ..... 110 .. @za_fp_azz_nx1_o2x2 nreg=4 esz=2 kind=1 slices=2 terms=1 sub=1 vertical=0
+SME_ZA_FP   11000001 101 ....0 0 .. 010 ....0 110 .. @za_fp_azz_2x2_o2x2 esz=2 kind=1 slices=2 terms=1 sub=1 vertical=0
+SME_ZA_FP   11000001 101 ...01 0 .. 010 ...00 110 .. @za_fp_azz_4x4_o2x2 esz=2 kind=1 slices=2 terms=1 sub=1 vertical=0
+SME_ZA_FP   11000001 1000 .... . .. 1 .. ..... 11 ... @za_fp_azx_1x1_o3x2 esz=2 kind=1 slices=2 terms=1 sub=1 vertical=0
+SME_ZA_FP   11000001 1001 .... 0 .. 1 .. ....0 11 ... @za_fp_azx_2x1_o2x2 esz=2 kind=1 slices=2 terms=1 sub=1 vertical=0
+SME_ZA_FP   11000001 1001 .... 1 .. 1 .. ...00 11 ... @za_fp_azx_4x1_o2x2 esz=2 kind=1 slices=2 terms=1 sub=1 vertical=0
+
+SME_ZA_FP   11000001 001 0 .... 0 .. 100 ..... 00 ... @za_fp_azz_nx1_o3 nreg=2 esz=2 kind=0 slices=1 terms=2 sub=0 vertical=0
+SME_ZA_FP   11000001 001 1 .... 0 .. 100 ..... 00 ... @za_fp_azz_nx1_o3 nreg=4 esz=2 kind=0 slices=1 terms=2 sub=0 vertical=0
+SME_ZA_FP   11000001 001 0 .... 0 .. 100 ..... 11 ... @za_fp_azz_nx1_o3 nreg=2 esz=2 kind=2 slices=1 terms=4 sub=0 vertical=0
+SME_ZA_FP   11000001 001 1 .... 0 .. 100 ..... 11 ... @za_fp_azz_nx1_o3 nreg=4 esz=2 kind=2 slices=1 terms=4 sub=0 vertical=0
+SME_ZA_FP   11000001 001 0 .... 0 .. 100 ..... 01 ... @za_fp_azz_nx1_o3 nreg=2 esz=1 kind=2 slices=1 terms=2 sub=0 vertical=0
+SME_ZA_FP   11000001 001 1 .... 0 .. 100 ..... 01 ... @za_fp_azz_nx1_o3 nreg=4 esz=1 kind=2 slices=1 terms=2 sub=0 vertical=0
+SME_ZA_FP   11000001 101 ....0 0 .. 100 ....0 00 ... @za_fp_azz_2x2_o3 esz=2 kind=0 slices=1 terms=2 sub=0 vertical=0
+SME_ZA_FP   11000001 101 ...01 0 .. 100 ...00 00 ... @za_fp_azz_4x4_o3 esz=2 kind=0 slices=1 terms=2 sub=0 vertical=0
+SME_ZA_FP   11000001 101 ....0 0 .. 100 ....1 10 ... @za_fp_azz_2x2_o3 esz=2 kind=2 slices=1 terms=4 sub=0 vertical=0
+SME_ZA_FP   11000001 101 ...01 0 .. 100 ...01 10 ... @za_fp_azz_4x4_o3 esz=2 kind=2 slices=1 terms=4 sub=0 vertical=0
+SME_ZA_FP   11000001 101 ....0 0 .. 100 ....1 00 ... @za_fp_azz_2x2_o3 esz=1 kind=2 slices=1 terms=2 sub=0 vertical=0
+SME_ZA_FP   11000001 101 ...01 0 .. 100 ...01 00 ... @za_fp_azz_4x4_o3 esz=1 kind=2 slices=1 terms=2 sub=0 vertical=0
+SME_ZA_FP   11000001 0101 .... 0 .. 1 .. ....0 01 ... @za_fp_azx_2x1_i2_o3 esz=2 kind=0 slices=1 terms=2 sub=0 vertical=0
+SME_ZA_FP   11000001 0101 .... 1 .. 1 .. ...00 01 ... @za_fp_azx_4x1_i2_o3 esz=2 kind=0 slices=1 terms=2 sub=0 vertical=0
+SME_ZA_FP   11000001 0101 .... 0 .. 0.. ....1 11 ... @za_fp_azx_2x1_i2_o3 esz=2 kind=2 slices=1 terms=4 sub=0 vertical=0
+SME_ZA_FP   11000001 0101 .... 1 .. 0.. ...00 01 ... @za_fp_azx_4x1_i2_o3 esz=2 kind=2 slices=1 terms=4 sub=0 vertical=0
+SME_ZA_FP   11000001 1101 .... 0 .. 0.. ....1 0. ... @za_fp_azx_2x1_i3_o3 esz=1 kind=2 slices=1 terms=2 sub=0 vertical=0
+SME_ZA_FP   11000001 0001 .... 1 .. 1.. ...10 0. ... @za_fp_azx_4x1_i3_o3 esz=1 kind=2 slices=1 terms=2 sub=0 vertical=0
+
+SME_ZA_FP   11000001 001 0 .... 0 .. 100 ..... 10 ... @za_fp_azz_nx1_o3 nreg=2 esz=2 kind=1 slices=1 terms=2 sub=0 vertical=0
+SME_ZA_FP   11000001 001 1 .... 0 .. 100 ..... 10 ... @za_fp_azz_nx1_o3 nreg=4 esz=2 kind=1 slices=1 terms=2 sub=0 vertical=0
+SME_ZA_FP   11000001 101 ....0 0 .. 100 ....0 10 ... @za_fp_azz_2x2_o3 esz=2 kind=1 slices=1 terms=2 sub=0 vertical=0
+SME_ZA_FP   11000001 101 ...01 0 .. 100 ...00 10 ... @za_fp_azz_4x4_o3 esz=2 kind=1 slices=1 terms=2 sub=0 vertical=0
+SME_ZA_FP   11000001 0101 .... 0 .. 1 .. ....0 11 ... @za_fp_azx_2x1_i2_o3 esz=2 kind=1 slices=1 terms=2 sub=0 vertical=0
+SME_ZA_FP   11000001 0101 .... 1 .. 1 .. ...00 11 ... @za_fp_azx_4x1_i2_o3 esz=2 kind=1 slices=1 terms=2 sub=0 vertical=0
+
+SME_ZA_FP   11000001 011 0 .... 0 .. 111 ..... 00 ... @za_fp_azz_nx1_o3 nreg=2 esz=1 kind=1 slices=1 terms=1 sub=0 vertical=0
+SME_ZA_FP   11000001 011 1 .... 0 .. 111 ..... 00 ... @za_fp_azz_nx1_o3 nreg=4 esz=1 kind=1 slices=1 terms=1 sub=0 vertical=0
+SME_ZA_FP   11000001 111 ....0 0 .. 100 ....0 01 ... @za_fp_azz_2x2_o3 esz=1 kind=1 slices=1 terms=1 sub=0 vertical=0
+SME_ZA_FP   11000001 111 ...01 0 .. 100 ...00 01 ... @za_fp_azz_4x4_o3 esz=1 kind=1 slices=1 terms=1 sub=0 vertical=0
+SME_ZA_FP   11000001 0001 .... 0 .. 1.. ....1 0 .... @za_fp_azx_2x1_i3_o3 esz=1 kind=1 slices=1 terms=1 sub=0 vertical=0
+SME_ZA_FP   11000001 0001 .... 1 .. 1.. ...01 0 .... @za_fp_azx_4x1_i3_o3 esz=1 kind=1 slices=1 terms=1 sub=0 vertical=0
+
+SME_ZA_FP   11000001 001 0 .... 0 .. 111 ..... 00 ... @za_fp_azz_nx1_o3 nreg=2 esz=1 kind=0 slices=1 terms=1 sub=0 vertical=0
+SME_ZA_FP   11000001 001 0 .... 0 .. 110 ..... 00 ... @za_fp_azz_nx1_o3 nreg=2 esz=2 kind=0 slices=1 terms=1 sub=0 vertical=0
+SME_ZA_FP   11000001 011 0 .... 0 .. 110 ..... 00 ... @za_fp_azz_nx1_o3 nreg=2 esz=3 kind=0 slices=1 terms=1 sub=0 vertical=0
+SME_ZA_FP   11000001 001 1 .... 0 .. 111 ..... 00 ... @za_fp_azz_nx1_o3 nreg=4 esz=1 kind=0 slices=1 terms=1 sub=0 vertical=0
+SME_ZA_FP   11000001 001 1 .... 0 .. 110 ..... 00 ... @za_fp_azz_nx1_o3 nreg=4 esz=2 kind=0 slices=1 terms=1 sub=0 vertical=0
+SME_ZA_FP   11000001 011 1 .... 0 .. 110 ..... 00 ... @za_fp_azz_nx1_o3 nreg=4 esz=3 kind=0 slices=1 terms=1 sub=0 vertical=0
+SME_ZA_FP   11000001 101 ....0 0 .. 100 ....0 01 ... @za_fp_azz_2x2_o3 esz=1 kind=0 slices=1 terms=1 sub=0 vertical=0
+SME_ZA_FP   11000001 101 ....0 0 .. 110 ....0 00 ... @za_fp_azz_2x2_o3 esz=2 kind=0 slices=1 terms=1 sub=0 vertical=0
+SME_ZA_FP   11000001 111 ....0 0 .. 110 ....0 00 ... @za_fp_azz_2x2_o3 esz=3 kind=0 slices=1 terms=1 sub=0 vertical=0
+SME_ZA_FP   11000001 101 ...01 0 .. 100 ...00 01 ... @za_fp_azz_4x4_o3 esz=1 kind=0 slices=1 terms=1 sub=0 vertical=0
+SME_ZA_FP   11000001 101 ...01 0 .. 110 ...00 00 ... @za_fp_azz_4x4_o3 esz=2 kind=0 slices=1 terms=1 sub=0 vertical=0
+SME_ZA_FP   11000001 111 ...01 0 .. 110 ...00 00 ... @za_fp_azz_4x4_o3 esz=3 kind=0 slices=1 terms=1 sub=0 vertical=0
+SME_ZA_FP   11000001 0001 .... 0 .. 1.. ....0 0 .... @za_fp_azx_2x1_i3_o3 esz=1 kind=0 slices=1 terms=1 sub=0 vertical=0
+SME_ZA_FP   11000001 0101 .... 0 .. 0.. ....0 00 ... @za_fp_azx_2x1_i2_o3 esz=2 kind=0 slices=1 terms=1 sub=0 vertical=0
+SME_ZA_FP   11000001 1101 .... 0 .. 00. ....0 00 ... @za_fp_azx_2x1_i1_o3 esz=3 kind=0 slices=1 terms=1 sub=0 vertical=0
+SME_ZA_FP   11000001 0001 .... 1 .. 1.. ...00 0 .... @za_fp_azx_4x1_i3_o3 esz=1 kind=0 slices=1 terms=1 sub=0 vertical=0
+SME_ZA_FP   11000001 0101 .... 1 .. 0.. ...00 00 ... @za_fp_azx_4x1_i2_o3 esz=2 kind=0 slices=1 terms=1 sub=0 vertical=0
+SME_ZA_FP   11000001 1101 .... 1 .. 00. ...00 00 ... @za_fp_azx_4x1_i1_o3 esz=3 kind=0 slices=1 terms=1 sub=0 vertical=0
+
+SME_ZA_FP   11000001 011 0 .... 0 .. 111 ..... 01 ... @za_fp_azz_nx1_o3 nreg=2 esz=1 kind=1 slices=1 terms=1 sub=1 vertical=0
+SME_ZA_FP   11000001 011 1 .... 0 .. 111 ..... 01 ... @za_fp_azz_nx1_o3 nreg=4 esz=1 kind=1 slices=1 terms=1 sub=1 vertical=0
+SME_ZA_FP   11000001 111 ....0 0 .. 100 ....0 11 ... @za_fp_azz_2x2_o3 esz=1 kind=1 slices=1 terms=1 sub=1 vertical=0
+SME_ZA_FP   11000001 111 ...01 0 .. 100 ...00 11 ... @za_fp_azz_4x4_o3 esz=1 kind=1 slices=1 terms=1 sub=1 vertical=0
+SME_ZA_FP   11000001 0001 .... 0 .. 1.. ....1 1 .... @za_fp_azx_2x1_i3_o3 esz=1 kind=1 slices=1 terms=1 sub=1 vertical=0
+SME_ZA_FP   11000001 0001 .... 1 .. 1.. ...01 1 .... @za_fp_azx_4x1_i3_o3 esz=1 kind=1 slices=1 terms=1 sub=1 vertical=0
+
+SME_ZA_FP   11000001 001 0 .... 0 .. 111 ..... 01 ... @za_fp_azz_nx1_o3 nreg=2 esz=1 kind=0 slices=1 terms=1 sub=1 vertical=0
+SME_ZA_FP   11000001 001 0 .... 0 .. 110 ..... 01 ... @za_fp_azz_nx1_o3 nreg=2 esz=2 kind=0 slices=1 terms=1 sub=1 vertical=0
+SME_ZA_FP   11000001 011 0 .... 0 .. 110 ..... 01 ... @za_fp_azz_nx1_o3 nreg=2 esz=3 kind=0 slices=1 terms=1 sub=1 vertical=0
+SME_ZA_FP   11000001 001 1 .... 0 .. 111 ..... 01 ... @za_fp_azz_nx1_o3 nreg=4 esz=1 kind=0 slices=1 terms=1 sub=1 vertical=0
+SME_ZA_FP   11000001 001 1 .... 0 .. 110 ..... 01 ... @za_fp_azz_nx1_o3 nreg=4 esz=2 kind=0 slices=1 terms=1 sub=1 vertical=0
+SME_ZA_FP   11000001 011 1 .... 0 .. 110 ..... 01 ... @za_fp_azz_nx1_o3 nreg=4 esz=3 kind=0 slices=1 terms=1 sub=1 vertical=0
+SME_ZA_FP   11000001 101 ....0 0 .. 100 ....0 11 ... @za_fp_azz_2x2_o3 esz=1 kind=0 slices=1 terms=1 sub=1 vertical=0
+SME_ZA_FP   11000001 101 ....0 0 .. 110 ....0 01 ... @za_fp_azz_2x2_o3 esz=2 kind=0 slices=1 terms=1 sub=1 vertical=0
+SME_ZA_FP   11000001 111 ....0 0 .. 110 ....0 01 ... @za_fp_azz_2x2_o3 esz=3 kind=0 slices=1 terms=1 sub=1 vertical=0
+SME_ZA_FP   11000001 101 ...01 0 .. 100 ...00 11 ... @za_fp_azz_4x4_o3 esz=1 kind=0 slices=1 terms=1 sub=1 vertical=0
+SME_ZA_FP   11000001 101 ...01 0 .. 110 ...00 01 ... @za_fp_azz_4x4_o3 esz=2 kind=0 slices=1 terms=1 sub=1 vertical=0
+SME_ZA_FP   11000001 111 ...01 0 .. 110 ...00 01 ... @za_fp_azz_4x4_o3 esz=3 kind=0 slices=1 terms=1 sub=1 vertical=0
+SME_ZA_FP   11000001 0001 .... 0 .. 1.. ....0 1 .... @za_fp_azx_2x1_i3_o3 esz=1 kind=0 slices=1 terms=1 sub=1 vertical=0
+SME_ZA_FP   11000001 0101 .... 0 .. 0.. ....0 10 ... @za_fp_azx_2x1_i2_o3 esz=2 kind=0 slices=1 terms=1 sub=1 vertical=0
+SME_ZA_FP   11000001 1101 .... 0 .. 00. ....0 10 ... @za_fp_azx_2x1_i1_o3 esz=3 kind=0 slices=1 terms=1 sub=1 vertical=0
+SME_ZA_FP   11000001 0001 .... 1 .. 1.. ...00 1 .... @za_fp_azx_4x1_i3_o3 esz=1 kind=0 slices=1 terms=1 sub=1 vertical=0
+SME_ZA_FP   11000001 0101 .... 1 .. 0.. ...00 10 ... @za_fp_azx_4x1_i2_o3 esz=2 kind=0 slices=1 terms=1 sub=1 vertical=0
+SME_ZA_FP   11000001 1101 .... 1 .. 00. ...00 10 ... @za_fp_azx_4x1_i1_o3 esz=3 kind=0 slices=1 terms=1 sub=1 vertical=0
+
+SME_ZA_FP   11000001 001 1 .... 0 .. 001 ..... 000 .. @za_fp_azz_nx1_o2x4 nreg=1 esz=2 kind=2 slices=4 terms=1 sub=0 vertical=0
+SME_ZA_FP   11000001 001 0 .... 0 .. 000 ..... 0001 . @za_fp_azz_nx1_o1x4 nreg=2 esz=2 kind=2 slices=4 terms=1 sub=0 vertical=0
+SME_ZA_FP   11000001 001 1 .... 0 .. 000 ..... 0001 . @za_fp_azz_nx1_o1x4 nreg=4 esz=2 kind=2 slices=4 terms=1 sub=0 vertical=0
+SME_ZA_FP   11000001 101 ....0 0 .. 000 ....1 0000 . @za_fp_azz_2x2_o1x4 esz=2 kind=2 slices=4 terms=1 sub=0 vertical=0
+SME_ZA_FP   11000001 101 ...01 0 .. 000 ...01 0000 . @za_fp_azz_4x4_o1x4 esz=2 kind=2 slices=4 terms=1 sub=0 vertical=0
+SME_ZA_FP   11000001 0100 .... . .. ... ..... 000 .. @za_fp_azx_1x1_i4_o2 esz=2 kind=2 slices=4 terms=1 sub=0 vertical=0
+SME_ZA_FP   11000001 1001 .... 0 .. 0.. ....1 00.. . @za_fp_azx_2x1_i4_o1 esz=2 kind=2 slices=4 terms=1 sub=0 vertical=0
+SME_ZA_FP   11000001 0001 .... 1 .. 0.. ...10 00.. . @za_fp_azx_4x1_i4_o1 esz=2 kind=2 slices=4 terms=1 sub=0 vertical=0
+
+SME_ZA_FP   11000001 0101 .... 0 .. 0 .. ....0 01 ... @za_fp_azx_2x1_i2_o3 esz=2 kind=0 slices=1 terms=2 sub=0 vertical=1
+
+SME_ZA_FP   11000001 0101 .... 0 .. 0 .. ....0 11 ... @za_fp_azx_2x1_i2_o3 esz=2 kind=1 slices=1 terms=2 sub=0 vertical=1
+
+# FP8 vertical dot products. Select the lower or upper pair in each word.
+%idx2_10_3 10:1 3:1
+@za_fp_azx_4x2_i2_o3 ........ .... rm:4 . .. ... .... ... off:3 &sme_za_fp nreg=4 rs=%w_slice rn=%rn_x2 idx=%idx2_10_3 multi=0
+SME_ZA_FP   11000001 1101 .... 0 .. 01. ....0 0. ... @za_fp_azx_4x2_i2_o3 esz=2 kind=2 slices=1 terms=2 sub=0 vertical=1
+SME_ZA_FP   11000001 1101 .... 0 .. 01. ....0 1. ... @za_fp_azx_4x2_i2_o3 esz=2 kind=2 slices=1 terms=2 sub=0 vertical=2
+SME_ZA_FP   11000001 1101 .... 0 .. 1.. ....1 0. ... @za_fp_azx_2x1_i3_o3 esz=1 kind=2 slices=1 terms=2 sub=0 vertical=1
+
+# MOP4 quarter-tile outer products.
+&sme_mop4 zad zn zm sub pair_n pair_m esz terms kind uns
+%mop4_zm 17:3 !function=sme_mop4_zm
+%mop4_zn 6:3 !function=sme_twice
+@mop4_o1 .... .... ... pair_m:1 .... .... .. pair_n:1 ... . sub:1 . . . zad:1 &sme_mop4 zm=%mop4_zm zn=%mop4_zn
+@mop4_o2 .... .... ... pair_m:1 .... .... .. pair_n:1 ... . sub:1 . . zad:2 &sme_mop4 zm=%mop4_zm zn=%mop4_zn
+@mop4_o3 .... .... ... pair_m:1 .... .... .. pair_n:1 ... . sub:1 . zad:3 &sme_mop4 zm=%mop4_zm zn=%mop4_zn
+@mop4_o1_s0 .... .... ... pair_m:1 .... .... .. pair_n:1 ... . . . . . zad:1 &sme_mop4 zm=%mop4_zm zn=%mop4_zn sub=0
+@mop4_o2_s0 .... .... ... pair_m:1 .... .... .. pair_n:1 ... . . . . zad:2 &sme_mop4 zm=%mop4_zm zn=%mop4_zn sub=0
+SME_MOP4    1000 0001 001. ...0 0000 00.. ..0. 100.         @mop4_o1 esz=1 terms=1 kind=1 uns=0
+SME_MOP4    1000 0001 000. ...0 0000 00.. ..0. 100.         @mop4_o1 esz=1 terms=1 kind=0 uns=0
+SME_MOP4    1000 0000 000. ...0 0000 00.. ..0. 00..         @mop4_o2 esz=2 terms=1 kind=0 uns=0
+SME_MOP4    1000 0000 110. ...0 0000 00.. ..0. 1...         @mop4_o3 esz=3 terms=1 kind=0 uns=0
+SME_MOP4    1000 0001 000. ...0 0000 00.. ..0. 00..         @mop4_o2 esz=2 terms=2 kind=1 uns=0
+SME_MOP4    1000 0001 001. ...0 0000 00.. ..0. 00..         @mop4_o2 esz=2 terms=2 kind=0 uns=0
+SME_MOP4    1000 0000 001. ...0 0000 00.. ..00 00..         @mop4_o2_s0 esz=2 terms=4 kind=2 uns=0
+SME_MOP4    1000 0000 001. ...0 0000 00.. ..00 100.         @mop4_o1_s0 esz=1 terms=2 kind=2 uns=0
+SME_MOP4    1000 0000 000. ...0 1000 00.. ..0. 10..         @mop4_o2 esz=2 terms=2 kind=3 uns=0
+SME_MOP4    1000 0001 000. ...0 1000 00.. ..0. 10..         @mop4_o2 esz=2 terms=2 kind=3 uns=3
+SME_MOP4    1000 0000 000. ...0 1000 00.. ..0. 00..         @mop4_o2 esz=2 terms=4 kind=3 uns=0
+SME_MOP4    1010 0000 110. ...0 0000 00.. ..0. 1...         @mop4_o3 esz=3 terms=4 kind=3 uns=0
+SME_MOP4    1000 0000 001. ...0 1000 00.. ..0. 00..         @mop4_o2 esz=2 terms=4 kind=3 uns=2
+SME_MOP4    1010 0000 111. ...0 0000 00.. ..0. 1...         @mop4_o3 esz=3 terms=4 kind=3 uns=2
+SME_MOP4    1000 0001 001. ...0 1000 00.. ..0. 00..         @mop4_o2 esz=2 terms=4 kind=3 uns=3
+SME_MOP4    1010 0001 111. ...0 0000 00.. ..0. 1...         @mop4_o3 esz=3 terms=4 kind=3 uns=3
+SME_MOP4    1000 0001 000. ...0 1000 00.. ..0. 00..         @mop4_o2 esz=2 terms=4 kind=3 uns=1
+SME_MOP4    1010 0001 110. ...0 0000 00.. ..0. 1...         @mop4_o3 esz=3 terms=4 kind=3 uns=1
+
+# TMOP structured sparse outer products.
+&sme_tmop zad zn zm zk idx esz terms kind uns
+%tmop_zk 10:3 !function=sme_tmop_zk
+@tmop_o1 .... .... ... zm:5 ... ... .... idx:2 ... zad:1 &sme_tmop zn=%rn_x2 zk=%tmop_zk
+@tmop_o2 .... .... ... zm:5 ... ... .... idx:2 .. zad:2 &sme_tmop zn=%rn_x2 zk=%tmop_zk
+SME_TMOP    1000 0001 011 ..... 000 ... .... .. 100 .       @tmop_o1 esz=1 terms=1 kind=1 uns=0
+SME_TMOP    1000 0001 010 ..... 000 ... .... .. 100 .       @tmop_o1 esz=1 terms=1 kind=0 uns=0
+SME_TMOP    1000 0000 010 ..... 000 ... .... .. 00 ..       @tmop_o2 esz=2 terms=1 kind=0 uns=0
+SME_TMOP    1000 0001 010 ..... 000 ... .... .. 00 ..       @tmop_o2 esz=2 terms=2 kind=1 uns=0
+SME_TMOP    1000 0001 011 ..... 000 ... .... .. 00 ..       @tmop_o2 esz=2 terms=2 kind=0 uns=0
+SME_TMOP    1000 0000 011 ..... 000 ... .... .. 100 .       @tmop_o1 esz=1 terms=2 kind=2 uns=0
+SME_TMOP    1000 0000 011 ..... 000 ... .... .. 00 ..       @tmop_o2 esz=2 terms=4 kind=2 uns=0
+SME_TMOP    1000 0000 010 ..... 100 ... .... .. 10 ..       @tmop_o2 esz=2 terms=2 kind=3 uns=0
+SME_TMOP    1000 0001 010 ..... 100 ... .... .. 10 ..       @tmop_o2 esz=2 terms=2 kind=3 uns=3
+SME_TMOP    1000 0000 010 ..... 100 ... .... .. 00 ..       @tmop_o2 esz=2 terms=4 kind=3 uns=0
+SME_TMOP    1000 0000 011 ..... 100 ... .... .. 00 ..       @tmop_o2 esz=2 terms=4 kind=3 uns=2
+SME_TMOP    1000 0001 010 ..... 100 ... .... .. 00 ..       @tmop_o2 esz=2 terms=4 kind=3 uns=1
+SME_TMOP    1000 0001 011 ..... 100 ... .... .. 00 ..       @tmop_o2 esz=2 terms=4 kind=3 uns=3

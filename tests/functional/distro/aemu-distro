@@ -1,0 +1,41 @@
+#!/bin/sh
+# Run by the guest's own systemd and shell, on a private copy of its root.
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C
+set -eu
+trap 'echo AEMU_DISTRO_FAILED; sync; systemctl --no-block poweroff || poweroff -ff' EXIT
+test "$(cat /proc/1/comm)" = systemd
+systemctl is-active multi-user.target
+echo AEMU_SYSTEMD_MULTI_USER_OK
+systemctl --version
+systemctl list-units --failed --no-pager
+uname -a
+cat /etc/os-release /proc/cmdline
+getconf GNU_LIBC_VERSION
+dpkg-query -W base-files dash coreutils libc6 systemd
+echo "AEMU_DEB_ARCH=$(dpkg --print-architecture)"
+for loader in /lib*/ld-linux*.so.*; do
+    if [ -x "$loader" ] && "$loader" --list /usr/bin/sha256sum; then
+        echo AEMU_DYNAMIC_OK
+        break
+    fi
+done
+
+part=
+for arg in $(cat /proc/cmdline); do
+    case "$arg" in root=/dev/*) part=${arg#root=/dev/} ;; esac
+done
+findmnt -n -o SOURCE,FSTYPE,OPTIONS /
+test -b "/dev/$part"
+test "$(cat "/sys/class/block/$part/dev")" = "$(findmnt -rn -o MAJ:MIN /)"
+grep -E 'nvme|virtio' /proc/interrupts || true
+# Match both 4 and 16 KiB guests, including direct I/O alignment.
+dd if=/usr/bin/dash of=/aemu-output bs=65536 count=1 conv=fsync status=none
+dd if=/aemu-output of=/run/aemu-read bs=65536 count=1 iflag=direct status=none
+test "$(stat -c %s /run/aemu-read)" = 65536
+cmp -n 65536 /usr/bin/dash /run/aemu-read
+sha256sum /aemu-output /run/aemu-read
+sync
+trap - EXIT
+echo AEMU_DISTRO_IO_OK
+echo AEMU_INIT_OK
+systemctl --no-block poweroff
